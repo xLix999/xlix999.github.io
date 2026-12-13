@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.4 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.5 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.4</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.5</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -261,7 +261,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.4</p>
+  <p class="small">Kartenscanner Version 2.5</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -318,8 +318,15 @@ async function api(path, l){
   return r.json();
 }
 const setsCache = {};
+/* Pokémon TCG Pocket (Handyspiel) ausschließen: digitale Karten, gleiche Bilder, aber kein Cardmarket-Preis */
+const POCKET_RE = /^(A\d+[a-z]?|B\d+[a-z]?|P-[A-Z])$/;
+const pocketIds = new Set();
+api('series/tcgp', 'en').then(s => (s && s.sets || []).forEach(x => pocketIds.add(x.id))).catch(() => {});
+const setOf = id => String(id || '').slice(0, String(id || '').lastIndexOf('-'));
+const isPocketSet = sid => pocketIds.has(sid) || POCKET_RE.test(sid);
+const realCard = c => c && !isPocketSet(c.set && c.set.id ? c.set.id : setOf(c.id));
 function getSets(l){
-  if (!setsCache[l]) setsCache[l] = api('sets', l).then(s => Array.isArray(s) ? s : []).catch(e => { delete setsCache[l]; throw e; });
+  if (!setsCache[l]) setsCache[l] = api('sets', l).then(s => Array.isArray(s) ? s.filter(x => !isPocketSet(x.id)) : []).catch(e => { delete setsCache[l]; throw e; });
   return setsCache[l];
 }
 const hasCM = c => !!(c && c.pricing && c.pricing.cardmarket);
@@ -434,7 +441,7 @@ async function findByNumber(num, total, l){
     }));
     res.forEach(c => c && out.push(c));
   } else {
-    const list = await api('cards?localId=eq:' + encodeURIComponent(num), l) || [];
+    const list = (await api('cards?localId=eq:' + encodeURIComponent(num), l) || []).filter(realCard);
     const ful = await Promise.all(list.slice(0, 12).map(b => api('cards/' + encodeURIComponent(b.id), l).catch(() => null)));
     ful.forEach(c => { if (c){ c._lang = l; out.push(c); } });
   }
@@ -468,7 +475,7 @@ async function findByName(tokens, langs){
     for (const t of tokens.slice(0, 3)){
       let list = null;
       try { list = await api('cards?name=' + encodeURIComponent(t), l); } catch {}
-      if (list && list.length) list.slice(-300).reverse().forEach(c => { if (!seen.has(c.id)){ seen.add(c.id); c._lang = l; out.push(c); } });
+      if (list && list.length) list.filter(realCard).slice(-300).reverse().forEach(c => { if (!seen.has(c.id)){ seen.add(c.id); c._lang = l; out.push(c); } });
     }
     if (out.length) return out.slice(0, 400);
   }
@@ -683,7 +690,9 @@ async function visualPick(list, src, nameText, say, limit = 90){
     });
   }
   const useV = ranked.some(r => r.v != null);
-  ranked.forEach(r => r.s = useV ? (r.v == null ? -1 : 0.65 * r.v + 0.35 * r.n) : r.n);
+  /* Trainer-Kits und Sonder-Promos haben keinen Cardmarket-Preis: bei gleichem Bild die normale Version bevorzugen */
+  const penalty = c => /^(tk-|miscp$)/.test(c.set && c.set.id ? c.set.id : setOf(c.id)) ? 0.15 : 0;
+  ranked.forEach(r => r.s = (useV ? (r.v == null ? -1 : 0.65 * r.v + 0.35 * r.n) : r.n) - penalty(r.c));
   ranked.sort((a, b) => b.s - a.s);
   const best = ranked[0], second = ranked[1];
   const sure = useV ? (best.v >= 0.5 && (!second || best.s - second.s >= 0.1)) : (best.n >= 0.8 && (!second || best.n - second.n >= 0.2));
@@ -730,7 +739,7 @@ async function partialCands(part, nameText, say){
   if (part && part.num){
     say('Nummer unvollständig (' + part.num + '/…) – suche passende Karten …');
     for (const lg of langs){
-      let list = null; try { list = await api('cards?localId=eq:' + encodeURIComponent(part.num), lg); } catch {}
+      let list = null; try { list = (await api('cards?localId=eq:' + encodeURIComponent(part.num), lg) || []).filter(realCard); } catch {}
       if (list && list.length){ list.forEach(c => c._lang = lg); return list; }
     }
   }
