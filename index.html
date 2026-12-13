@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.1 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.2 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.1</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.2</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -110,6 +110,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <div class="ctrl">
     <button class="pri" id="btnScan" disabled>Foto jetzt</button>
+    <button id="btnTorch" hidden aria-pressed="false">Licht an</button>
     <label class="toggle"><input type="checkbox" id="auto"> Auto-Foto</label>
     <label class="toggle"><input type="checkbox" id="autoAdd"> Auto-Speichern</label>
     <label class="toggle" for="photo" role="button" tabindex="0" id="photoLbl">Foto aufnehmen</label>
@@ -119,7 +120,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <details class="ai" id="aiBox">
     <summary>KI-Erkennung (Claude): <span id="aiState" class="aistate">aus</span></summary>
     <p>Mit KI liest Claude das Foto der Karte – Name, Nummer, Sprache und Reverse-Holo – deutlich zuverlässiger als die einfache Texterkennung. Den Preis holt die Seite danach wie gewohnt aus den Cardmarket-Daten.</p>
-    <p>Du brauchst dafür einen eigenen API-Schlüssel von <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Guthaben aufladen, Schlüssel unter „API Keys“ erstellen). Der Schlüssel wird nur auf diesem Gerät gespeichert und nur an Anthropic gesendet.</p>
+    <p>Du brauchst dafür einen eigenen API-Schlüssel von <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Guthaben aufladen, Schlüssel unter „API Keys“ erstellen). Der Schlüssel wird nur an Anthropic gesendet. Bist du angemeldet, wird er zusätzlich in deinem Konto gespeichert (nur du kannst ihn lesen), sodass du ihn nur einmal eingeben musst.</p>
     <label for="aiKey">API-Schlüssel</label>
     <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
     <label for="aiModel">Modell</label>
@@ -260,7 +261,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.1</p>
+  <p class="small">Kartenscanner Version 2.2</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -492,10 +493,11 @@ async function startCam(){
     status('Live-Kamera ist hier nicht verfügbar (Seite braucht https://). Nutze „Foto aufnehmen“.', true); return;
   }
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });
     video.srcObject = stream; await video.play();
     $('camOff').hidden = true; $('frame').hidden = false; $('btnScan').disabled = false;
     status('');
+    try { const t = stream.getVideoTracks()[0], cap = t.getCapabilities ? t.getCapabilities() : {}; if (cap.torch) $('btnTorch').hidden = false; if (cap.focusMode && cap.focusMode.includes('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); } catch {}
     if ($('auto').checked) startWatch(); else camHint('Mit „Foto jetzt“ auslösen');
   } catch (e) {
     status('Kamera konnte nicht gestartet werden: ' + (e && e.message || e) + '. Nutze „Foto aufnehmen“.', true);
@@ -520,9 +522,9 @@ function grabFromVideo(){
   c.getContext('2d').drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height);
   return c;
 }
-function region(src, y0, y1, invert){
+function region(src, y0, y1, invert, bin, target = 1600){
   const w = src.width, h = src.height, sh = (y1 - y0) * h;
-  const scale = Math.min(3, 1600 / w);
+  const scale = Math.min(3, target / w);
   const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(sh * scale);
   const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
   g.drawImage(src, 0, y0 * h, w, sh, 0, 0, c.width, c.height);
@@ -530,7 +532,15 @@ function region(src, y0, y1, invert){
   let mn = 255, mx = 0;
   for (let i = 0; i < p.length; i += 4){ const l = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]; p[i] = l; if (l < mn) mn = l; if (l > mx) mx = l; }
   const k = 255 / Math.max(1, mx - mn);
-  for (let i = 0; i < p.length; i += 4){ let v = (p[i] - mn) * k; if (invert) v = 255 - v; p[i] = p[i + 1] = p[i + 2] = v; }
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < p.length; i += 4){ let v = (p[i] - mn) * k; if (invert) v = 255 - v; p[i] = v; hist[v | 0]++; }
+  let th = 128;
+  if (bin){ /* Otsu-Schwelle: trennt Schrift und Hintergrund */
+    const n = p.length / 4; let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sB = 0, wB = 0, best = -1;
+    for (let t = 0; t < 256; t++){ wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) ** 2; if (v > best){ best = v; th = t; } }
+  }
+  for (let i = 0; i < p.length; i += 4){ const v = bin ? (p[i] > th ? 255 : 0) : p[i]; p[i] = p[i + 1] = p[i + 2] = v; }
   g.putImageData(d, 0, 0);
   return c;
 }
@@ -539,13 +549,13 @@ function region(src, y0, y1, invert){
 const workers = {};
 function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Skript konnte nicht geladen werden')); document.head.appendChild(s); }); }
 /* west: lateinische Schrift (schnell). other: Japanisch, Koreanisch, Chinesisch, Thai, Russisch – wird nur geladen, wenn eine Karte nicht westlich zu sein scheint */
-const OCR_SETS = { west: ['eng', 'deu'], other: ['jpn', 'kor', 'chi_tra', 'tha', 'rus', 'eng'] };
+const OCR_SETS = { west: ['eng', 'deu'], num: ['eng'], other: ['jpn', 'kor', 'chi_tra', 'tha', 'rus', 'eng'] };
 function getWorker(kind){
   if (!workers[kind]) workers[kind] = (async () => {
-    status(kind === 'west' ? 'Texterkennung wird geladen (einmalig) …' : 'Lade Erkennung für asiatische und kyrillische Schrift (einmalig, etwas größer) …');
+    status(kind !== 'other' ? 'Texterkennung wird geladen (einmalig) …' : 'Lade Erkennung für asiatische und kyrillische Schrift (einmalig, etwas größer) …');
     if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
     const w = await Tesseract.createWorker(OCR_SETS[kind], 1);
-    await w.setParameters({ tessedit_pageseg_mode: '11' });
+    await w.setParameters(kind === 'num' ? { tessedit_pageseg_mode: '11', tessedit_char_whitelist: '0123456789/ABCDEFGHIJKLMNOPQRSTUVWXYZ' } : { tessedit_pageseg_mode: '11' });
     status('');
     return w;
   })().catch(e => { delete workers[kind]; throw e; });
@@ -595,6 +605,11 @@ function shoot(){
 $('auto').checked = store.get('pkm-autofoto', true);
 $('auto').onchange = () => { store.set('pkm-autofoto', $('auto').checked); if ($('auto').checked && stream) startWatch(); else stopWatch(); };
 $('btnScan').onclick = () => { if (stream) shoot(); };
+let torchOn = false;
+$('btnTorch').onclick = async () => {
+  try { torchOn = !torchOn; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); $('btnTorch').textContent = torchOn ? 'Licht aus' : 'Licht an'; $('btnTorch').setAttribute('aria-pressed', torchOn); }
+  catch { torchOn = false; $('btnTorch').hidden = true; }
+};
 
 /* ---------- Bildvergleich: das Foto wird mit den offiziellen Kartenbildern verglichen ---------- */
 const VW = 32, VH = 20;
@@ -668,7 +683,7 @@ async function visualPick(list, src, nameText, say, limit = 90){
   ranked.forEach(r => r.s = useV ? (r.v == null ? -1 : 0.65 * r.v + 0.35 * r.n) : r.n);
   ranked.sort((a, b) => b.s - a.s);
   const best = ranked[0], second = ranked[1];
-  const sure = useV ? (best.v >= 0.5 && (!second || best.s - second.s >= 0.08)) : (best.n >= 0.8 && (!second || best.n - second.n >= 0.2));
+  const sure = useV ? (best.v >= 0.5 && (!second || best.s - second.s >= 0.1)) : (best.n >= 0.8 && (!second || best.n - second.n >= 0.2));
   if (sure || ranked.length === 1){
     const full = best.c.set ? best.c : await getCard(best.c.id, best.c._lang || 'en');
     if (full){ full._lang = best.c._lang || full._lang; return { type: 'card', card: full, others: ranked.map(r => r.c).slice(0, 12), note: useV ? '' : 'nur per Name erkannt' }; }
@@ -813,15 +828,25 @@ $('aiSave').onclick = async () => {
   $('aiMsg').textContent = 'Prüfe Schlüssel …';
   try {
     await claude(AI_MODELS.haiku, 'Reply with OK', 5);
-    store.set('pkm-ai', ai); aiUi();
-    $('aiMsg').textContent = '✓ Schlüssel funktioniert – neue Scans werden jetzt von der KI gelesen.';
+    store.set('pkm-ai', ai); aiUi(); aiToAccount();
+    $('aiMsg').textContent = '✓ Schlüssel funktioniert – neue Scans werden jetzt von der KI gelesen.' + (fbUser ? ' Er ist auch in deinem Konto gespeichert und gilt auf allen Geräten.' : '');
   } catch (e) {
     $('aiMsg').textContent = 'Fehler: ' + (e.message || e);
     if (e.status === 401){ ai.key = ''; }
   }
 };
-$('aiModel').onchange = () => { ai.model = $('aiModel').value; if (aiOn()) store.set('pkm-ai', ai); };
-$('aiDel').onclick = () => { ai = { key: '', model: ai.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); $('aiMsg').textContent = 'Schlüssel gelöscht – es wird wieder die einfache Texterkennung genutzt.'; };
+$('aiModel').onchange = () => { ai.model = $('aiModel').value; if (aiOn()){ store.set('pkm-ai', ai); aiToAccount(); } };
+/* Schlüssel im eigenen Konto ablegen (nur du kannst ihn lesen), damit er auf allen Geräten gilt */
+function aiToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('ai').set({ key: ai.key || '', model: ai.model || 'auto' }); } catch {} }
+async function aiFromAccount(){
+  try {
+    const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('ai').get();
+    const v = d.exists ? d.data() : null;
+    if (v && v.key && !aiOn()){ ai = { key: v.key, model: v.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); }
+    else if (aiOn() && !(v && v.key)) aiToAccount();
+  } catch {}
+}
+$('aiDel').onclick = () => { ai = { key: '', model: ai.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); aiToAccount(); $('aiMsg').textContent = 'Schlüssel gelöscht – es wird wieder die einfache Texterkennung genutzt.'; };
 aiUi();
 
 /* ---------- Warteschlange: Fotos werden nacheinander im Hintergrund erkannt ---------- */
@@ -853,20 +878,40 @@ async function analyze(src, say){
     try { return await aiAnalyze(src, say); }
     catch (e) { if (e.status === 401 || e.status === 400 || /Guthaben/.test(e.message)) return { type: 'fail', msg: 'KI: ' + e.message }; say('KI nicht erreichbar – nutze Texterkennung …'); }
   }
-  const bottom = await ocr(region(src, 0.86, 1));
-  let nr = parseNumber(bottom), part = null;
-  if (!nr){
-    const b2 = await ocr(region(src, 0.80, 0.93)); nr = parseNumber(b2);
-    if (!nr){ const b3 = await ocr(region(src, 0.86, 1, true)); nr = parseNumber(b3); if (!nr) part = parsePartial(bottom + ' ' + b2 + ' ' + b3); }
-  }
-  say(nr ? 'Nummer ' + nr.num + '/' + nr.total + ' – lese Namen …' : 'Lese Namen …');
-  const topC = region(src, 0, 0.16);
+  /* 1. Nummer lesen: eigene Erkennung nur für Ziffern/Großbuchstaben, kontrastreich aufbereitet */
+  const raw = [];
+  const tryNum = async (y0, y1, inv, bin) => { const t = await ocr(region(src, y0, y1, inv, bin, 1400), 'num'); raw.push(t); return parseNumber(t); };
+  let nr = await tryNum(0.86, 1, false, true) || await tryNum(0.80, 0.93, false, true) || await tryNum(0.86, 1, false, false) || await tryNum(0.86, 1, true, true);
+  const part = nr ? null : parsePartial(raw.join(' '));
+  say(nr ? 'Nummer ' + nr.num + '/' + nr.total + ' – prüfe Karte …' : 'Nummer unvollständig – lese Namen …');
+  /* 2. Namen lesen (kleineres Bild = schneller) */
+  const topC = region(src, 0, 0.16, false, false, 1000);
   const top = await ocr(topC);
   const toks = nameTokens(top, 'de').filter(t => t.length >= 4);
   if (!nr && !part && !toks.length) return { type: 'empty' };
   let other = null;
+  const otherFn = () => other || (other = ocr(topC, 'other'));
   if (nr){
-    const res = await lookup(nr, top, () => other || (other = ocr(topC, 'other')), false, say);
+    /* 3. Westliche Sets: bei mehreren passenden Sets entscheidet das Bild, danach die Sprache */
+    const cands = await findByNumber(nr.num, nr.total, 'en');
+    if (cands.length){
+      let card = cands[0];
+      if (cands.length > 1){
+        const v = await visualPick(cands, src, top, say);
+        if (v.type !== 'card') return toks.length ? v : lookup(nr, top, otherFn, false, say).then(r => r.type === 'cands' && r.list.length > 1 ? visualPick(r.list, src, top, say) : r);
+        card = v.card;
+      }
+      const b = await detectLang([card], top, say);
+      if (b.card && b.score >= 0.5) return { type: 'card', card: b.card, others: cands };
+      if (toks.length){
+        /* Name schlecht lesbar, aber lateinische Schrift: zuletzt genutzte Sprache annehmen */
+        let lc = null; try { lc = lastLang !== 'en' ? await api('cards/' + encodeURIComponent(card.id), lastLang) : null; } catch {}
+        const c = lc || card; c._lang = lc ? lastLang : 'en'; c._en = card.name; if (!hasCM(c) && card.pricing) c.pricing = card.pricing;
+        return { type: 'card', card: c, others: cands, note: 'Sprache bitte prüfen' };
+      }
+    }
+    /* 4. Keine westliche Karte oder keine lateinische Schrift: asiatische/kyrillische Sets prüfen */
+    const res = await lookup(nr, top, otherFn, false, say);
     if (res.type === 'cands' && res.list.length > 1) return visualPick(res.list, src, top, say);
     return res;
   }
@@ -1302,6 +1347,7 @@ async function onUser(u){
   col = [...map.values()];
   synced = new Map(remote.map(x => [x.uid, sj(x)]));
   store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
+  aiFromAccount();
   const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
   if (!push(okMsg)) setSync(okMsg);
   fbUnsub = cardsRef().onSnapshot(s => {
