@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.9 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 3.1 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.9</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.1</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -156,6 +156,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 
 <style>
 .cands h2,.detail h2{font-size:20px;margin:24px 0 10px;line-height:1.1}
+.cfilt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:10px}
+.cand .badge{font-size:11px;padding:0 5px;margin-left:4px;vertical-align:1px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
 .cand{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;text-align:left;font-weight:400;display:block;min-height:0}
 .cand img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:8px;display:block;background:var(--line)}
@@ -283,7 +285,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 2.9</p>
+  <p class="small">Kartenscanner Version 3.1</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -832,6 +834,39 @@ async function looksLike(card, src){
   if (visOk === false || !safeImg(card.image)) return null;
   try { return bestSim(scanSigs(src), await refSig(card)); } catch { return null; }
 }
+/* Weitere Merkmale auf der Karte: Set-Kürzel + Sprache („SVI DE“), KP, Illustrator */
+const PRINT_LANGS = { EN: 'en', DE: 'de', FR: 'fr', IT: 'it', ES: 'es', PT: 'pt', NL: 'nl', PL: 'pl' };
+function parseSetCode(text){
+  const re = /\b([A-Z][A-Z0-9]{1,3})\s*(EN|DE|FR|IT|ES|PT|NL|PL)\b/g; let m;
+  while ((m = re.exec(String(text || '')))) if (!/^(KP|HP|PV|PS|ILLUS)$/.test(m[1])) return { code: m[1], lang: PRINT_LANGS[m[2]] };
+  return null;
+}
+function parseHP(text){
+  const t = String(text || '').replace(/(\d)[Oo]/g, '$10').replace(/[Oo](\d)/g, '0$1');
+  const m = t.match(/\b(?:KP|HP|PV|PS)\s*([1-9]\d{1,2})\b/) || t.match(/\b([1-9]\d{1,2})\s*(?:KP|HP|PV|PS)\b/);
+  return m ? parseInt(m[1], 10) : null;
+}
+function parseIllus(text){
+  const m = String(text || '').match(/Illus\.?\s*([A-Za-z0-9][A-Za-z0-9 .'&-]{2,40})/);
+  return m ? m[1].replace(/\s{2,}.*$/, '').replace(/\s+\d+\s*\/.*$/, '').replace(/\s+\d+$/, '').trim() : null;
+}
+const abbrCache = new Map();
+function setAbbr(setId){
+  if (!abbrCache.has(setId)) abbrCache.set(setId, api('sets/' + encodeURIComponent(setId), 'en').then(d => d && d.abbreviation && d.abbreviation.official ? String(d.abbreviation.official).toUpperCase() : null).catch(() => null));
+  return abbrCache.get(setId);
+}
+/* Grenzt Kandidaten mit Set-Kürzel, KP und Illustrator ein (nur wenn danach noch etwas übrig bleibt) */
+async function narrow(cands, f, say){
+  let list = cands;
+  if (list.length > 1 && f.code){
+    const ab = await Promise.all(list.map(c => setAbbr(c.set && c.set.id ? c.set.id : setOf(c.id))));
+    const hit = list.filter((c, i) => ab[i] && ab[i] === f.code.toUpperCase());
+    if (hit.length){ list = hit; say && say('Set-Kürzel ' + f.code + ' erkannt …'); }
+  }
+  if (list.length > 1 && f.hp){ const hit = list.filter(c => c.hp && +c.hp === +f.hp); if (hit.length) list = hit; }
+  if (list.length > 1 && f.illus){ const hit = list.filter(c => c.illustrator && nameScore(c.illustrator, f.illus) >= 0.7); if (hit.length) list = hit; }
+  return list;
+}
 function parsePartial(text){
   const t = String(text || '').replace(/[|\\／]/g, '/');
   const fx = s => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
@@ -869,6 +904,11 @@ async function partialCands(part, nameText, say){
     }
   }
   const toks = nameTokens(nameText, 'de').filter(t => t.length >= 4);
+  const hp = parseHP(nameText);
+  if (toks.length && hp){
+    say('Suche nach Name und KP ' + hp + ' …');
+    for (const l of WEST_AUTO()) for (const t of toks.slice(0, 3)){ let list = null; try { list = await api('cards?name=' + encodeURIComponent(t) + '&hp=eq:' + hp, l); } catch {} list = (list || []).filter(realCard); if (list.length){ list.forEach(c => c._lang = l); return list; } }
+  }
   if (toks.length){ say('Suche nach Name …'); return findByName(toks, WEST_AUTO()); }
   return [];
 }
@@ -900,7 +940,7 @@ async function claude(model, content, maxTokens){
   return (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
 }
 const AI_PROMPT = `You identify Pokémon TCG cards from a photo. Read what is PRINTED on the card. Reply with ONLY a JSON object, no other text:
-{"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050","total":"number after the slash, empty if none","set_code":"printed set/regulation code near the number if visible, e.g. SVI, PAL, sv2a","set_name":"English name of the set/expansion if you know it, else empty","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
+{"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050","total":"number after the slash, empty if none","set_code":"printed set/regulation code near the number if visible, e.g. SVI, PAL, sv2a","set_name":"English name of the set/expansion if you know it, else empty","hp":"HP number printed top right, empty for trainers/energy","illustrator":"illustrator name after Illus., empty if unreadable","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
 If the image shows no Pokémon card, return {"is_card":false}. If a field is unreadable, use an empty string; never guess the number.`;
 function jpegB64(src){
   const s = Math.min(1, 1100 / src.height), c = document.createElement('canvas');
@@ -946,6 +986,7 @@ async function aiMatch(r, say){
     if (list.length) return { type: 'cands', list, title: list.length + ' Treffer – tippe auf deine Karte' };
   }
   if (!cands.length) return null;
+  if (cands.length > 1){ const n = await narrow(cands, { code: r.set_code ? String(r.set_code).toUpperCase() : null, hp: parseInt(r.hp, 10) || null, illus: r.illustrator || null }, say); if (n.length) cands = n; }
   cands.sort((a, b) => b._score - a._score);
   const best = cands[0];
   if (cands.length === 1 || best._score >= 0.6 && best._score - cands[1]._score > 0.1){
@@ -1074,6 +1115,7 @@ async function analyze(src, say){
   const topC = region(src, 0, 0.16, false, false, 1000);
   const top = await ocr(topC);
   const toks = nameTokens(top, 'de').filter(t => t.length >= 4);
+  const feat = { ...(parseSetCode(raw.join(' ')) || {}), hp: parseHP(top) };
   if (!nr && !part && !toks.length) return src._aiFailed ? { type: 'fail', msg: 'Nicht erkannt – bitte nochmal fotografieren' } : { type: 'empty' };
   let other = null;
   const otherFn = () => other || (other = ocr(topC, 'other'));
@@ -1090,8 +1132,18 @@ async function analyze(src, say){
         cands = [];
       }
     }
+    if (cands.length > 1){
+      /* Mehrere Sets mit gleicher Nummer: Set-Kürzel, KP und (bei Bedarf) Illustrator entscheiden – schneller als der Bildvergleich */
+      cands = await narrow(cands, feat, say);
+      if (cands.length > 1 && !feat.illus){ try { feat.illus = parseIllus(await ocr(region(src, 0.86, 1, false, false, 1200))); } catch {} cands = await narrow(cands, feat, say); }
+    }
     if (cands.length){
       let card = cands[0];
+      if (feat.lang && cands.length === 1){
+        /* Sprache steht auf der Karte (z. B. „SVI DE“): kein Raten nötig */
+        let lc = null; try { lc = feat.lang !== 'en' ? await api('cards/' + encodeURIComponent(card.id), feat.lang) : card; } catch {}
+        if (lc){ lc._lang = feat.lang; lc._en = card.name; if (!lc.image) lc.image = card.image; if (!hasCM(lc) && card.pricing) lc.pricing = card.pricing; return { type: 'card', card: lc, others: cands }; }
+      }
       if (cands.length > 1){
         const v = await visualPick(cands, src, top, say);
         if (v.type !== 'card') return toks.length ? v : lookup(nr, top, otherFn, false, say).then(r => r.type === 'cands' && r.list.length > 1 ? visualPick(r.list, src, top, say) : r);
@@ -1183,12 +1235,49 @@ $('manual').onsubmit = async e => {
   if (!nr && !rest) return;
   const nonLatin = /[^\u0000-ɏ\s\d\p{P}\p{S}]/u.test(rest);
   activeItem = null;
+  if (!nr && !nonLatin){
+    status('Suche alle Karten „' + rest + '“ …');
+    try {
+      const all = await nameSearchAll(rest, m => status(m));
+      if (all.length){ renderCands(all, all.length + ' Karten „' + rest + '“ – tippe auf deine'); status(''); return; }
+    } catch (err) { status('Suche fehlgeschlagen: ' + (err.message || err), true); return; }
+  }
   const res = await lookup(nr, nonLatin ? '' : rest, async () => rest, true, m => status(m));
   if (res.type === 'card') await found(res.card, res.others, res.note);
   else if (res.type === 'cands'){ renderCands(res.list, res.title); status(''); }
   else { $('results').innerHTML = ''; status(res.msg || 'Nichts gefunden.', true); }
 };
 
+/* Namenssuche: alle Versionen eines Pokémon – Landessprache, nur-englische Karten und asiatische Ausgaben (über die Pokédex-Nummer) */
+async function nameSearchAll(q, say){
+  let base = [], baseLang = null;
+  for (const l of WEST_AUTO()){
+    let list = null; try { list = await api('cards?name=' + encodeURIComponent(q), l); } catch {}
+    list = (list || []).filter(realCard);
+    if (list.length){ base = list; baseLang = l; break; }
+  }
+  if (!base.length) return [];
+  base.forEach(c => c._lang = baseLang);
+  const nq = norm(q);
+  const probe = [base.find(c => norm(c.name) === nq), base.find(c => norm(c.name).startsWith(nq)), base[0]].filter(Boolean);
+  const dex = new Set();
+  for (const c of probe.slice(0, 2)){ try { const f = await api('cards/' + encodeURIComponent(c.id), baseLang); (f && f.dexId || []).forEach(d => dex.add(d)); } catch {} if (dex.size) break; }
+  const key = c => c.id + '|' + (isWest(c._lang) ? 'W' : c._lang);
+  const seen = new Set(base.map(key)), extra = [];
+  if (dex.size && dex.size <= 3){
+    say('Suche alle Versionen – auch englische und asiatische …');
+    const others = ['en', 'ja', 'zh-tw', 'zh-cn', 'ko', 'th', 'id'].filter(l => l !== baseLang);
+    const res = await Promise.all(others.flatMap(l => [...dex].map(d => api('cards?dexId=eq:' + d, l).then(r => (r || []).map(c => Object.assign(c, { _lang: l }))).catch(() => []))));
+    res.flat().filter(realCard).forEach(c => { const k = key(c); if (!seen.has(k)){ seen.add(k); extra.push(c); } });
+  }
+  const all = base.concat(extra);
+  const info = {};
+  await Promise.all([...new Set(all.map(c => c._lang))].map(async l => { try { (await getSets(l)).forEach((st, i) => info[l + '|' + st.id] = { n: st.name, i, t: st.cardCount && st.cardCount.official }); } catch {} }));
+  all.forEach(c => { const si = info[c._lang + '|' + setOf(c.id)]; c._setName = si ? si.n : setOf(c.id); c._setIdx = si ? si.i : -1; c._total = si && si.t; });
+  const grp = l => isWest(l) ? 0 : 1;
+  all.sort((a, b) => grp(a._lang) - grp(b._lang) || b._setIdx - a._setIdx);
+  return all;
+}
 /* Ordnet erkannten Text nach Schrift den möglichen Kartensprachen zu */
 function scriptLangs(text){
   const n = re => (String(text || '').match(re) || []).length;
@@ -1255,14 +1344,28 @@ async function lookup(nr, westText, otherFn, manual, say){
 
 /* ---------- Ergebnisse ---------- */
 let candList = [];
+function candTile(c, i){
+  const img = safeImg(c.image);
+  const setName = c.set ? c.set.name : (c._setName || setOf(c.id));
+  const total = c.set && c.set.cardCount ? c.set.cardCount.official : c._total;
+  const sub = setName + ' · ' + c.localId + (total ? '/' + total : '');
+  const lg = c._lang && L[c._lang] ? '<span class="badge">' + esc(L[c._lang].s) + '</span>' : '';
+  return '<button class="cand" data-i="' + i + '">' + (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
+    '<b>' + esc(c.name) + lg + '</b><small>' + esc(sub) + '</small></button>';
+}
 function renderCands(cards, title){
   candList = cards;
-  $('results').innerHTML = '<section class="cands"><h2>' + esc(title) + '</h2><button class="nonebtn" data-none="1">✕ Keine davon</button><div class="grid">' + cards.map((c, i) => {
-    const img = safeImg(c.image);
-    const sub = c.set ? (c.set.name + ' · ' + c.localId) : ('#' + c.localId + ' · ' + c.id);
-    return '<button class="cand" data-i="' + i + '">' + (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
-      '<b>' + esc(c.name) + '</b><small>' + esc(sub) + '</small></button>';
-  }).join('') + '</div></section>';
+  const langs = [...new Set(cards.map(c => c._lang).filter(Boolean))];
+  const filt = cards.length > 12 ? '<div class="cfilt"><input id="cf" placeholder="In Treffern filtern (Name, Set, Nummer)" autocomplete="off">' +
+    (langs.length > 1 ? '<select id="cl" aria-label="Sprache"><option value="">Alle Sprachen</option>' + langs.map(l => '<option value="' + esc(l) + '">' + esc(L[l] ? L[l].n : l) + ' (' + cards.filter(c => c._lang === l).length + ')</option>').join('') + '</select>' : '') + '</div>' : '';
+  $('results').innerHTML = '<section class="cands"><h2>' + esc(title) + '</h2>' + filt + '<button class="nonebtn" data-none="1">✕ Keine davon</button><div class="grid" id="cgrid">' + cards.map(candTile).join('') + '</div></section>';
+  if (filt){
+    const apply = () => {
+      const f = norm($('cf').value), l = $('cl') ? $('cl').value : '';
+      $('cgrid').innerHTML = cards.map((c, i) => ({ c, i })).filter(({ c }) => (!l || c._lang === l) && (!f || norm(c.name + ' ' + (c.set ? c.set.name : c._setName || '') + ' ' + c.localId + ' ' + c.id).includes(f))).map(({ c, i }) => candTile(c, i)).join('') || '<p class="empty">Kein Treffer passt zum Filter.</p>';
+    };
+    $('cf').oninput = apply; if ($('cl')) $('cl').onchange = apply;
+  }
 }
 $('results').addEventListener('click', async e => {
   if (e.target.closest('[data-none]')){
