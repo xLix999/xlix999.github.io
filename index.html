@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 1.5 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 1.6 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v1.5</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v1.6</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -69,6 +69,12 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .badge{display:inline-block;font-size:12px;font-weight:800;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 .lsel{margin:4px 0 8px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
 .lsel select{width:auto;flex:1}
+.ai{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.ai summary{font-weight:700;cursor:pointer;min-height:28px}
+.ai p{margin:10px 0;font-size:15px}
+.ai label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
+.ai .acts{margin-top:12px}
+.aistate{font-weight:800;color:var(--mute)}.aistate.on{color:var(--ok)}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .flash.on{animation:fl .4s ease-out}
 @keyframes fl{from{opacity:.85}to{opacity:0}}
@@ -107,6 +113,21 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <input type="file" id="photo" accept="image/*" capture="environment" hidden>
   </div>
   <p class="status" id="status" aria-live="polite"></p>
+  <details class="ai" id="aiBox">
+    <summary>KI-Erkennung (Claude): <span id="aiState" class="aistate">aus</span></summary>
+    <p>Mit KI liest Claude das Foto der Karte – Name, Nummer, Sprache und Reverse-Holo – deutlich zuverlässiger als die einfache Texterkennung. Den Preis holt die Seite danach wie gewohnt aus den Cardmarket-Daten.</p>
+    <p>Du brauchst dafür einen eigenen API-Schlüssel von <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Guthaben aufladen, Schlüssel unter „API Keys“ erstellen). Der Schlüssel wird nur auf diesem Gerät gespeichert und nur an Anthropic gesendet.</p>
+    <label for="aiKey">API-Schlüssel</label>
+    <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
+    <label for="aiModel">Modell</label>
+    <select id="aiModel">
+      <option value="auto">Automatisch – Haiku, bei Unsicherheit Sonnet</option>
+      <option value="haiku">Nur Haiku 5.5 (am günstigsten)</option>
+      <option value="sonnet">Nur Sonnet 5.5 (am genauesten)</option>
+    </select>
+    <div class="acts"><button class="pri" id="aiSave">Speichern &amp; testen</button><button id="aiDel" hidden>Schlüssel löschen</button></div>
+    <p class="small" id="aiMsg" aria-live="polite"></p>
+  </details>
   <form class="manual" id="manual">
     <input id="q" placeholder="Name oder Nummer, z. B. Glurak 4/102" autocomplete="off" enterkeyhint="search">
     <button type="submit">Suchen</button>
@@ -211,7 +232,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 1.5</p>
+  <p class="small">Kartenscanner Version 1.6</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Die Sammlung wird in diesem Browser gespeichert – mach ab und zu ein Backup.</p>
 </main>
 
@@ -547,6 +568,118 @@ $('auto').checked = store.get('pkm-autofoto', true);
 $('auto').onchange = () => { store.set('pkm-autofoto', $('auto').checked); if ($('auto').checked && stream) startWatch(); else stopWatch(); };
 $('btnScan').onclick = () => { if (stream) shoot(); };
 
+/* ---------- KI-Erkennung mit Claude (eigener API-Schlüssel, bleibt nur auf diesem Gerät) ---------- */
+let ai = store.get('pkm-ai', { key: '', model: 'auto' });
+const AI_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
+function aiOn(){ return !!(ai && ai.key); }
+function aiUi(){
+  $('aiState').textContent = aiOn() ? 'aktiv' : 'aus';
+  $('aiState').className = 'aistate' + (aiOn() ? ' on' : '');
+  $('aiModel').value = ai.model || 'auto';
+  $('aiKey').value = ''; $('aiKey').placeholder = aiOn() ? 'Gespeichert: …' + ai.key.slice(-4) : 'sk-ant-…';
+  $('aiDel').hidden = !aiOn();
+}
+async function claude(model, content, maxTokens){
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': ai.key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model, max_tokens: maxTokens || 400, messages: [{ role: 'user', content }] })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok){
+    const m = (d.error && d.error.message) || ('HTTP ' + r.status);
+    const e = new Error(r.status === 401 ? 'API-Schlüssel ungültig' : /credit|balance|billing/i.test(m) ? 'Kein Guthaben auf dem API-Konto' : r.status === 429 ? 'Zu viele Anfragen – kurz warten' : m);
+    e.status = r.status; throw e;
+  }
+  return (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+}
+const AI_PROMPT = `You identify Pokémon TCG cards from a photo. Read what is PRINTED on the card. Reply with ONLY a JSON object, no other text:
+{"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050","total":"number after the slash, empty if none","set_code":"printed set/regulation code near the number if visible, e.g. SVI, PAL, sv2a","set_name":"English name of the set/expansion if you know it, else empty","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
+If the image shows no Pokémon card, return {"is_card":false}. If a field is unreadable, use an empty string; never guess the number.`;
+function jpegB64(src){
+  const s = Math.min(1, 1100 / src.height), c = document.createElement('canvas');
+  c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+async function aiRead(src, model){
+  const txt = await claude(model, [
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegB64(src) } },
+    { type: 'text', text: AI_PROMPT }
+  ], 400);
+  const m = txt.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('KI-Antwort unlesbar');
+  return JSON.parse(m[0]);
+}
+async function aiMatch(r, say){
+  const lang = L[r.language] ? r.language : (ASIAN_RE.test(r.name || '') ? 'ja' : 'en');
+  const num = String(r.number || '').replace(/\s/g, '').toUpperCase(), total = String(r.total || '').replace(/\s/g, '').toUpperCase();
+  const score = (c, l) => nameScore(c.name, l === lang ? r.name : (r.name_en || r.name)) + (r.set_name && c.set ? 0.3 * nameScore(c.set.name, r.set_name) : 0);
+  let cands = [];
+  if (num && total && /\d/.test(num)){
+    say('KI: ' + (r.name || '?') + ' ' + num + '/' + total + ' – suche Set …');
+    cands = await findByNumber(num, total, lang);
+    cands.forEach(c => c._score = score(c, lang));
+    if (!cands.length && isWest(lang) && lang !== 'en'){
+      cands = await findByNumber(num, total, 'en');
+      cands.forEach(c => { c._score = score(c, 'en'); c._lang = lang; });
+    }
+  }
+  if (!cands.length && (r.name || r.name_en)){
+    say('KI: ' + (r.name || r.name_en) + ' – suche nach Name …');
+    let list = r.name ? await findByName([r.name], [lang]) : [];
+    if (!list.length && r.name_en) { list = await findByName([r.name_en], ['en']); list.forEach(c => c._lang = lang); }
+    if (num) list = list.filter(c => String(parseInt(c.localId, 10)) === String(parseInt(num.replace(/\D/g, ''), 10)) || c.localId === num).concat(list.filter(c => !(String(parseInt(c.localId, 10)) === String(parseInt(num.replace(/\D/g, ''), 10)) || c.localId === num)));
+    if (list.length === 1 || (list.length && num && (parseInt(list[0].localId, 10) === parseInt(num.replace(/\D/g, ''), 10)))){
+      const full = await getCard(list[0].id, list[0]._lang || lang);
+      if (full){ full._lang = lang; return { type: 'card', card: full, others: list }; }
+    }
+    if (list.length) return { type: 'cands', list, title: list.length + ' Treffer – tippe auf deine Karte' };
+  }
+  if (!cands.length) return null;
+  cands.sort((a, b) => b._score - a._score);
+  const best = cands[0];
+  if (cands.length === 1 || best._score >= 0.6 && best._score - cands[1]._score > 0.1){
+    best._lang = lang;
+    return { type: 'card', card: best, others: cands, variant: r.variant === 'reverse' ? 'holo' : 'normal' };
+  }
+  return { type: 'cands', list: cands, title: 'Mehrere Sets passen – welche ist es?' };
+}
+async function aiAnalyze(src, say){
+  const order = ai.model === 'haiku' ? ['haiku'] : ai.model === 'sonnet' ? ['sonnet'] : ['haiku', 'sonnet'];
+  let last = null;
+  for (const m of order){
+    say('KI liest die Karte' + (m === 'sonnet' && order.length > 1 ? ' (genauer) …' : ' …'));
+    const r = await aiRead(src, AI_MODELS[m]);
+    if (r.is_card === false) return { type: 'empty' };
+    const res = await aiMatch(r, say);
+    if (res && res.type === 'card') return res;
+    last = res || last;
+  }
+  return last || { type: 'fail', msg: 'KI hat die Karte nicht in der Datenbank gefunden' };
+}
+$('aiSave').onclick = async () => {
+  const k = $('aiKey').value.trim();
+  ai.model = $('aiModel').value;
+  if (k){
+    if (!/^sk-ant-/.test(k)){ $('aiMsg').textContent = 'Das sieht nicht nach einem Claude-API-Schlüssel aus (beginnt mit sk-ant-).'; return; }
+    ai.key = k;
+  }
+  if (!ai.key){ $('aiMsg').textContent = 'Bitte zuerst einen API-Schlüssel eintragen.'; return; }
+  $('aiMsg').textContent = 'Prüfe Schlüssel …';
+  try {
+    await claude(AI_MODELS.haiku, 'Reply with OK', 5);
+    store.set('pkm-ai', ai); aiUi();
+    $('aiMsg').textContent = '✓ Schlüssel funktioniert – neue Scans werden jetzt von der KI gelesen.';
+  } catch (e) {
+    $('aiMsg').textContent = 'Fehler: ' + (e.message || e);
+    if (e.status === 401){ ai.key = ''; }
+  }
+};
+$('aiModel').onchange = () => { ai.model = $('aiModel').value; if (aiOn()) store.set('pkm-ai', ai); };
+$('aiDel').onclick = () => { ai = { key: '', model: ai.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); $('aiMsg').textContent = 'Schlüssel gelöscht – es wird wieder die einfache Texterkennung genutzt.'; };
+aiUi();
+
 /* ---------- Warteschlange: Fotos werden nacheinander im Hintergrund erkannt ---------- */
 const queue = []; let qid = 0, pumping = false;
 function thumbOf(c){ const t = document.createElement('canvas'); t.width = 96; t.height = Math.round(c.height * 96 / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', 0.7); }
@@ -572,6 +705,10 @@ async function pump(){
   } finally { pumping = false; }
 }
 async function analyze(src, say){
+  if (aiOn()){
+    try { return await aiAnalyze(src, say); }
+    catch (e) { if (e.status === 401 || e.status === 400 || /Guthaben/.test(e.message)) return { type: 'fail', msg: 'KI: ' + e.message }; say('KI nicht erreichbar – nutze Texterkennung …'); }
+  }
   const bottom = await ocr(region(src, 0.86, 1));
   let nr = parseNumber(bottom);
   if (!nr) nr = parseNumber(await ocr(region(src, 0.86, 1, true)));
@@ -588,8 +725,9 @@ async function applyResult(item, res){
   if (res.type === 'cands'){ item.state = 'choose'; item.list = res.list; item.msg = res.list.length + ' mögliche Karten – antippen'; return; }
   const c = res.card;
   await enrich(c, c._lang || 'en');
-  Object.assign(item, { card: c, others: res.others, variant: 'normal', note: res.note });
-  if ($('autoAdd').checked){ item.uid = addToCol(c, 'normal', 1).uid; item.state = 'saved'; item.msg = res.note || ''; }
+  const v = res.variant === 'holo' && hasHolo(c) ? 'holo' : 'normal';
+  Object.assign(item, { card: c, others: res.others, variant: v, note: res.note });
+  if ($('autoAdd').checked){ item.uid = addToCol(c, v, 1).uid; item.state = 'saved'; item.msg = res.note || ''; }
   else { item.state = 'ready'; item.msg = 'Antippen zum Hinzufügen'; }
 }
 function renderQueue(){
