@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 1.7 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.0 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v1.7</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.0</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -75,6 +75,9 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .ai label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .ai .acts{margin-top:12px}
 .aistate{font-weight:800;color:var(--mute)}.aistate.on{color:var(--ok)}
+.acc{margin:0 0 12px}
+.ai textarea{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:10px 12px;font:14px/1.4 ui-monospace,monospace}
+.small.err{color:var(--red)}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
 .flash.on{animation:fl .4s ease-out}
 @keyframes fl{from{opacity:.85}to{opacity:0}}
@@ -147,6 +150,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .cand img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:8px;display:block;background:var(--line)}
 .cand b{display:block;font-size:14px;margin-top:4px;line-height:1.2}
 .cand small{color:var(--mute);font-size:13px}
+.nonebtn{width:100%;margin:0 0 12px;border-color:var(--red);color:var(--red);background:var(--bg)}
 .detail{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:16px;margin-top:20px;background:var(--card);border-radius:18px;padding:16px;border:1px solid var(--line)}
 @media(max-width:520px){.detail{grid-template-columns:minmax(0,1fr)}.detail .pic{max-width:220px;margin:0 auto}}
 .detail .pic img{width:100%;border-radius:12px;display:block;aspect-ratio:63/88;object-fit:cover;background:var(--line)}
@@ -203,6 +207,30 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .modal .acts button{flex:1}
 </style>
 <main id="viewCol" class="wrap" hidden>
+  <details class="ai acc" id="accBox">
+    <summary>Konto: <span id="accState" class="aistate">nicht eingerichtet</span></summary>
+    <div id="accSetup">
+      <p>Mit einem Konto wird deine Sammlung online gespeichert und ist auf allen Geräten gleich. Dafür muss einmalig der Online-Speicher (Firebase) eingerichtet werden.</p>
+      <label for="accCfg">Firebase-Konfiguration einfügen</label>
+      <textarea id="accCfg" rows="5" placeholder="const firebaseConfig = { apiKey: ..., authDomain: ..., projectId: ..., ... };"></textarea>
+      <div class="acts"><button class="pri" id="accCfgSave">Speichern</button></div>
+    </div>
+    <div id="accOut" hidden>
+      <p>Melde dich an oder erstelle ein Konto – deine Sammlung wird dann online gespeichert und auf allen Geräten abgeglichen. Karten, die schon auf diesem Gerät sind, werden übernommen.</p>
+      <label for="accEmail">E-Mail</label>
+      <input id="accEmail" type="email" autocomplete="email" inputmode="email">
+      <label for="accPw">Passwort (mind. 6 Zeichen)</label>
+      <input id="accPw" type="password" autocomplete="current-password">
+      <div class="acts"><button class="pri" id="accLogin">Anmelden</button><button id="accNew">Konto erstellen</button></div>
+      <div class="acts" style="margin-top:8px"><button id="accReset">Passwort vergessen</button></div>
+    </div>
+    <div id="accIn" hidden>
+      <p>Angemeldet als <b id="accMail"></b>. Jede Änderung wird automatisch online gespeichert.</p>
+      <div class="acts"><button id="accLogout">Abmelden</button></div>
+    </div>
+    <p class="small" id="accMsg" aria-live="polite"></p>
+    <p class="small" id="accSync" aria-live="polite"></p>
+  </details>
   <div class="sum">
     <div class="big"><span>Gesamtwert</span><strong id="sVal">0 €</strong></div>
     <div><span>Karten</span><strong id="sCnt">0</strong></div>
@@ -232,8 +260,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 1.7</p>
-  <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Die Sammlung wird in diesem Browser gespeichert – mach ab und zu ein Backup.</p>
+  <p class="small">Kartenscanner Version 2.0</p>
+  <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
 <div id="modal"></div>
@@ -980,7 +1008,7 @@ async function lookup(nr, westText, otherFn, manual, say){
 let candList = [];
 function renderCands(cards, title){
   candList = cards;
-  $('results').innerHTML = '<section class="cands"><h2>' + esc(title) + '</h2><div class="grid">' + cards.map((c, i) => {
+  $('results').innerHTML = '<section class="cands"><h2>' + esc(title) + '</h2><button class="nonebtn" data-none="1">✕ Keine davon</button><div class="grid">' + cards.map((c, i) => {
     const img = safeImg(c.image);
     const sub = c.set ? (c.set.name + ' · ' + c.localId) : ('#' + c.localId + ' · ' + c.id);
     return '<button class="cand" data-i="' + i + '">' + (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
@@ -988,6 +1016,13 @@ function renderCands(cards, title){
   }).join('') + '</div></section>';
 }
 $('results').addEventListener('click', async e => {
+  if (e.target.closest('[data-none]')){
+    const it = activeItem; activeItem = null; candList = []; $('results').innerHTML = '';
+    if (it) removeItem(it);
+    lastShot = null;
+    status('Verworfen. Leg die Karte nochmal in den Rahmen – oder such sie oben per Name oder Nummer.');
+    return;
+  }
   const b = e.target.closest('.cand'); if (!b) return;
   const c = candList[+b.dataset.i]; if (!c) return;
   try {
@@ -1102,7 +1137,7 @@ $('results').addEventListener('click', e => {
 });
 
 /* ---------- Sammlung ---------- */
-function save(){ if (!store.set(KEY, col)) $('colStatus').textContent = 'Speichern im Browser fehlgeschlagen – bitte Backup machen.'; updHeader(); }
+function save(){ if (!store.set(KEY, col) && !fbUser) $('colStatus').textContent = 'Speichern im Browser fehlgeschlagen – bitte Backup machen.'; updHeader(); push(); }
 function addToCol(c, variant, qty){
   const p = cmPrices(c, variant) || {};
   const lg = c._lang || 'en';
@@ -1198,6 +1233,139 @@ $('restore').onchange = async e => {
   } catch (err) { $('colStatus').textContent = 'Backup konnte nicht gelesen werden: ' + (err.message || err); }
 };
 $('restoreLbl').onkeydown = e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('restore').click(); } };
+
+/* ---------- Konto & Online-Speicher (Firebase) ---------- */
+/* Hier die Firebase-Konfiguration eintragen (ist öffentlich und darf in der Datei stehen). Alternativ im Konto-Bereich der Seite einfügen. */
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyAuqd18FynPBXav4U-93z94IT8ZkxQnflo',
+  authDomain: 'tcg-scanner-89d4d.firebaseapp.com',
+  projectId: 'tcg-scanner-89d4d',
+  storageBucket: 'tcg-scanner-89d4d.firebasestorage.app',
+  messagingSenderId: '808618028151',
+  appId: '1:808618028151:web:f91eb59055e454b332ea72'
+};
+const FB_VER = '13.4.0';
+let fb = null, fbUser = null, fbUnsub = null, synced = new Map(), fbStarting = null;
+const fbConfig = () => FIREBASE_CONFIG || store.get('pkm-fb', null);
+const keyOf = x => x.id + '|' + x.variant + '|' + (x.lang || 'de');
+const docId = uid => String(uid).replace(/\//g, '_');
+const clean = x => JSON.parse(JSON.stringify(x));
+function setSync(t, err){ const e = $('accSync'); e.textContent = t || ''; e.className = 'small' + (err ? ' err' : ''); }
+function authMsg(e){
+  const c = (e && e.code) || '';
+  return ({
+    'auth/email-already-in-use': 'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.',
+    'auth/invalid-email': 'Die E-Mail-Adresse ist ungültig.',
+    'auth/weak-password': 'Das Passwort ist zu kurz (mindestens 6 Zeichen).',
+    'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.',
+    'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.',
+    'auth/user-not-found': 'Zu dieser E-Mail gibt es kein Konto.',
+    'auth/too-many-requests': 'Zu viele Versuche – bitte kurz warten.',
+    'auth/network-request-failed': 'Keine Internetverbindung.',
+    'auth/operation-not-allowed': 'Anmeldung per E-Mail ist in Firebase noch nicht aktiviert.',
+    'auth/missing-password': 'Bitte ein Passwort eingeben.'
+  })[c] || ((e && e.message) || String(e));
+}
+async function fbInit(){
+  const cfg = fbConfig(); if (!cfg) return null;
+  if (fb) return fb;
+  if (!fbStarting) fbStarting = (async () => {
+    for (const f of ['app', 'auth', 'firestore']) if (!(window.firebase && (f === 'app' || firebase[f]))) {
+      try { await loadScript('https://www.gstatic.com/firebasejs/' + FB_VER + '/firebase-' + f + '-compat.js'); }
+      catch { await loadScript('https://cdn.jsdelivr.net/npm/firebase@' + FB_VER + '/firebase-' + f + '-compat.js'); }
+    }
+    if (!firebase.apps.length) firebase.initializeApp(cfg);
+    fb = { auth: firebase.auth(), db: firebase.firestore() };
+    fb.auth.onAuthStateChanged(u => onUser(u).catch(e => setSync('Fehler beim Laden: ' + (e.message || e), true)));
+    return fb;
+  })().catch(e => { fbStarting = null; throw e; });
+  return fbStarting;
+}
+const cardsRef = () => fb.db.collection('users').doc(fbUser.uid).collection('cards');
+async function onUser(u){
+  if (fbUnsub){ fbUnsub(); fbUnsub = null; }
+  fbUser = u; accUi();
+  if (!u){ synced = new Map(); return; }
+  setSync('Lade Sammlung aus deinem Konto …');
+  const snap = await cardsRef().get();
+  const remote = snap.docs.map(d => d.data());
+  const map = new Map(remote.map(x => [keyOf(x), x]));
+  let moved = 0;
+  for (const x of col){
+    const r = map.get(keyOf(x));
+    if (!r){ map.set(keyOf(x), x); moved++; }
+    else if ((x.updated || 0) > (r.updated || 0)) map.set(keyOf(x), x);
+  }
+  col = [...map.values()];
+  synced = new Map(remote.map(x => [x.uid, JSON.stringify(x)]));
+  store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
+  const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
+  if (!push(okMsg)) setSync(okMsg);
+  fbUnsub = cardsRef().onSnapshot(s => {
+    if (s.metadata && s.metadata.hasPendingWrites) return;
+    const list = s.docs.map(d => d.data());
+    const fresh = new Map(list.map(x => [x.uid, JSON.stringify(x)]));
+    const same = fresh.size === synced.size && [...fresh].every(([k, v]) => synced.get(k) === v);
+    if (same) return;
+    col = list; synced = fresh;
+    store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
+    setSync('✓ Aktualisiert (' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ')');
+  }, e => setSync('Live-Abgleich unterbrochen: ' + (e.message || e), true));
+}
+function push(okMsg){
+  if (!fb || !fbUser) return false;
+  const ref = cardsRef(), cur = new Map(col.map(x => [x.uid, x]));
+  const ops = [];
+  for (const [uid, x] of cur){ const j = JSON.stringify(x); if (synced.get(uid) !== j){ ops.push(b => b.set(ref.doc(docId(uid)), clean(x))); synced.set(uid, j); } }
+  for (const uid of [...synced.keys()]) if (!cur.has(uid)){ ops.push(b => b.delete(ref.doc(docId(uid)))); synced.delete(uid); }
+  if (!ops.length) return false;
+  setSync('Speichere online …');
+  const commits = [];
+  for (let i = 0; i < ops.length; i += 400){ const b = fb.db.batch(); ops.slice(i, i + 400).forEach(f => f(b)); commits.push(b.commit()); }
+  Promise.all(commits).then(() => setSync(okMsg || '✓ Online gespeichert')).catch(e => { synced = new Map(); setSync('Online-Speichern fehlgeschlagen: ' + (e.message || e) + ' – wird beim nächsten Speichern erneut versucht.', true); });
+  return true;
+}
+function accUi(){
+  const has = !!fbConfig();
+  $('accSetup').hidden = has; $('accOut').hidden = !has || !!fbUser; $('accIn').hidden = !fbUser;
+  $('accState').textContent = fbUser ? 'angemeldet' : has ? 'nicht angemeldet' : 'nicht eingerichtet';
+  $('accState').className = 'aistate' + (fbUser ? ' on' : '');
+  if (fbUser) $('accMail').textContent = fbUser.email || '';
+}
+async function authDo(kind){
+  const mail = $('accEmail').value.trim(), pw = $('accPw').value;
+  $('accMsg').textContent = '';
+  try {
+    await fbInit();
+    if (kind === 'reset'){
+      if (!mail){ $('accMsg').textContent = 'Bitte zuerst die E-Mail-Adresse eintragen.'; return; }
+      await fb.auth.sendPasswordResetEmail(mail); $('accMsg').textContent = 'E-Mail zum Zurücksetzen wurde gesendet (auch im Spam-Ordner schauen).'; return;
+    }
+    if (kind === 'new') await fb.auth.createUserWithEmailAndPassword(mail, pw);
+    else await fb.auth.signInWithEmailAndPassword(mail, pw);
+    $('accPw').value = '';
+  } catch (e) { $('accMsg').textContent = authMsg(e); }
+}
+$('accLogin').onclick = () => authDo('login');
+$('accNew').onclick = () => authDo('new');
+$('accReset').onclick = () => authDo('reset');
+$('accLogout').onclick = async () => {
+  if (!fb) return;
+  if (fbUnsub){ fbUnsub(); fbUnsub = null; }
+  await fb.auth.signOut();
+  col = []; synced = new Map(); store.set(KEY, col); updHeader(); renderCol();
+  setSync('Abgemeldet. Deine Sammlung bleibt in deinem Konto gespeichert.');
+};
+$('accCfgSave').onclick = () => {
+  const t = $('accCfg').value;
+  const get = k => { const m = t.match(new RegExp(`["']?` + k + `["']?\\s*:\\s*["']([^"']+)["']`)); return m ? m[1] : ''; };
+  const cfg = { apiKey: get('apiKey'), authDomain: get('authDomain'), projectId: get('projectId'), storageBucket: get('storageBucket'), messagingSenderId: get('messagingSenderId'), appId: get('appId') };
+  if (!cfg.apiKey || !cfg.projectId || !cfg.appId){ $('accMsg').textContent = 'Konfiguration nicht erkannt – bitte den ganzen firebaseConfig-Block einfügen.'; return; }
+  store.set('pkm-fb', cfg); accUi(); fbInit().catch(e => $('accMsg').textContent = 'Firebase konnte nicht geladen werden: ' + (e.message || e));
+  $('accMsg').textContent = '✓ Gespeichert – jetzt Konto erstellen oder anmelden.';
+};
+accUi();
+if (fbConfig()) fbInit().catch(e => setSync('Konto-Dienst nicht erreichbar: ' + (e.message || e), true));
 
 updHeader();
 getSets('en').catch(() => {});
