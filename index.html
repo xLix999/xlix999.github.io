@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.3 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.4 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.3</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.4</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -261,7 +261,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.3</p>
+  <p class="small">Kartenscanner Version 2.4</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -468,9 +468,9 @@ async function findByName(tokens, langs){
     for (const t of tokens.slice(0, 3)){
       let list = null;
       try { list = await api('cards?name=' + encodeURIComponent(t), l); } catch {}
-      if (list && list.length) list.slice(-60).reverse().forEach(c => { if (!seen.has(c.id)){ seen.add(c.id); c._lang = l; out.push(c); } });
+      if (list && list.length) list.slice(-300).reverse().forEach(c => { if (!seen.has(c.id)){ seen.add(c.id); c._lang = l; out.push(c); } });
     }
-    if (out.length) return out.slice(0, 120);
+    if (out.length) return out.slice(0, 400);
   }
   return [];
 }
@@ -693,6 +693,11 @@ async function visualPick(list, src, nameText, say, limit = 90){
   }
   return { type: 'cands', list: ranked.map(r => r.c).slice(0, 12), title: 'Welche Karte ist es? (nach Ähnlichkeit sortiert)' };
 }
+/* Gegenprobe: passt das Bild der gewählten Karte überhaupt zum Foto? (richtige Karten ~0,65–0,85, falsche meist unter 0,45) */
+async function looksLike(card, src){
+  if (visOk === false || !safeImg(card.image)) return null;
+  try { return bestSim(scanSigs(src), await refSig(card)); } catch { return null; }
+}
 function parsePartial(text){
   const t = String(text || '').replace(/[|\\／]/g, '/');
   const fx = s => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
@@ -902,7 +907,17 @@ async function analyze(src, say){
   const otherFn = () => other || (other = ocr(topC, 'other'));
   if (nr){
     /* 3. Westliche Sets: bei mehreren passenden Sets entscheidet das Bild, danach die Sprache */
-    const cands = await findByNumber(nr.num, nr.total, 'en');
+    let cands = await findByNumber(nr.num, nr.total, 'en');
+    if (cands.length === 1){
+      const sv = await looksLike(cands[0], src);
+      if (sv != null && sv < 0.5){
+        /* Nummer vermutlich falsch gelesen: im ganzen Set per Bild suchen */
+        say('Bild passt nicht zu ' + nr.num + '/' + nr.total + ' – suche im Set per Bild …');
+        const all = await partialCands({ num: null, total: nr.total }, top, say);
+        if (all.length) return visualPick(all, src, top, say, 230);
+        cands = [];
+      }
+    }
     if (cands.length){
       let card = cands[0];
       if (cands.length > 1){
@@ -925,7 +940,7 @@ async function analyze(src, say){
     return res;
   }
   const cands = await partialCands(part, top, say);
-  return visualPick(cands, src, top, say);
+  return visualPick(cands, src, top, say, part && part.total ? 230 : 120);
 }
 async function applyResult(item, res){
   if (res.type === 'empty'){ removeItem(item); return; }
