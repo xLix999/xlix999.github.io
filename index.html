@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 3.2 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 3.3 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémon Kartenscanner</title>
 <meta name="theme-color" content="#d62828">
+<meta name="color-scheme" content="light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#131316);--card:light-dark(#f5f4f2,#1e1e23);--line:light-dark(#e3e1dd,#2e2e35);--ink:light-dark(#1b1b1f,#f1f0ee);--mute:light-dark(#6b6a70,#a3a2a8);--red:#d62828;--red2:#a61d1d;--yel:#ffcb05;--ok:#1f9d55}
+:root{color-scheme:light;--bg:#fff;--card:#f5f4f2;--line:#e3e1dd;--ink:#1b1b1f;--mute:#6b6a70;--red:#d62828;--red2:#a61d1d;--yel:#ffcb05;--ok:#1f9d55}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
@@ -38,7 +39,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.2</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.3</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -285,7 +286,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 3.2</p>
+  <p class="small">Kartenscanner Version 3.3</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
