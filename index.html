@@ -1,27 +1,27 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 3.4 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 3.5 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémon Kartenscanner</title>
-<meta name="theme-color" content="#d62828">
+<meta name="theme-color" content="#2a75bb">
 <meta name="color-scheme" content="light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#fff;--card:#f5f4f2;--line:#e3e1dd;--ink:#1b1b1f;--mute:#6b6a70;--red:#d62828;--red2:#a61d1d;--yel:#ffcb05;--ok:#1f9d55}
+:root{color-scheme:light;--bg:#f4f7fb;--card:#fff;--line:#dfe7f1;--ink:#1c2a3a;--mute:#5b6b7d;--blue:#2a75bb;--blue2:#1f5a91;--red:#c62828;--red2:#a61d1d;--yel:#ffcb05;--ok:#1f9d55}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;font-size:16px;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:600;background:var(--card);border:1px solid var(--line)}
-button.pri{background:var(--red);color:#fff;border-color:var(--red)}
-button.yel{background:var(--yel);color:#1b1b1f;border-color:var(--yel)}
+button.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
+button.yel{background:var(--yel);color:#3b2a00;border-color:var(--yel)}
 button:disabled{opacity:.5}
-button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
-input,select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;width:100%}
-a{color:var(--red)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
+input,select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 12px;width:100%}
+a{color:var(--blue2)}
 .wrap{max-width:860px;margin:0 auto;padding:0 16px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -29,20 +29,23 @@ a{color:var(--red)}
 <body>
 
 <style>
-header{background:var(--red);color:#fff;padding:14px 0 0;position:sticky;top:0;z-index:5}
+header{background:var(--blue);color:#fff;padding:14px 0 0;position:sticky;top:0;z-index:5}
 header .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
-.val{background:rgba(0,0,0,.22);border-radius:999px;padding:6px 14px;font-weight:600;white-space:nowrap}
+.val{background:var(--yel);color:#3b2a00;border-radius:999px;padding:6px 14px;font-weight:600;white-space:nowrap}
 .tabs{display:flex;gap:4px;margin-top:12px}
-.tabs button{background:transparent;border:0;color:#fff;border-radius:12px 12px 0 0;opacity:.8;flex:1}
+.tabs button{background:transparent;border:0;color:#fff;border-radius:12px 12px 0 0;opacity:.85;flex:1;white-space:nowrap;padding:0 4px;font-size:14px}
+#tabCount{display:none}
 .tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.4</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.5</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
+      <button role="tab" id="tabGoal" aria-selected="false">Checkliste</button>
+      <button role="tab" id="tabPf" aria-selected="false">Portfolio</button>
     </div>
   </div>
 </header>
@@ -58,7 +61,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .ctrl>*{flex:1 1 140px}
 .toggle{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 12px;font-weight:600;background:var(--card)}
-.toggle input{width:22px;min-height:22px;accent-color:var(--red)}
+.toggle input{width:22px;min-height:22px;accent-color:var(--blue)}
 .status{margin:12px 0 0;min-height:24px;color:var(--mute)}
 .status.err{color:var(--red)}
 .manual{display:flex;gap:8px;margin-top:16px}
@@ -286,13 +289,112 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 3.4</p>
+  <p class="small">Kartenscanner Version 3.5</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
 <style>
+#viewGoal{padding-top:16px;padding-bottom:40px}
+#gSetup summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#gSetup .lbl{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+#gSetup .seg button{min-height:36px;padding:0 12px;font-size:14px}
+.gsets{display:grid;gap:4px;margin-top:8px;max-height:260px;overflow:auto;padding:4px}
+.gsets label{display:flex;gap:8px;align-items:center;font-size:14px}
+.gsets input{width:20px;min-height:20px;accent-color:var(--blue)}
+.gprog{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0}
+.gprog i{display:block;height:100%;background:var(--ok)}
+.gstat{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px}
+.gctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+.gctl .seg{grid-column:1/-1}
+.gctl .seg button{flex:1;min-height:38px}
+.gview{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));margin-top:8px}
+.gview .cand{position:relative}
+.gview .cand.own{border-color:var(--ok);border-width:2px}
+.gview .cand .cnt{position:absolute;top:10px;right:10px;background:var(--ok);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:1px 8px}
+.gview .cand .pr{display:block;font-weight:700;color:var(--ink);font-size:14px}
+.gview .cand.busy{opacity:.5}
+#gMsg{min-height:22px;margin:10px 0 0;color:var(--mute);font-size:14px}
+#gMsg button{min-height:32px;padding:0 10px;margin-left:8px;font-size:14px}
+#viewPf{padding-top:16px;padding-bottom:40px}
+.pfsum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pfsum div{background:var(--card);border-radius:14px;padding:10px 12px;border:1px solid var(--line)}
+.pfsum span{display:block;font-size:13px;color:var(--mute)}
+.pfsum strong{display:block;font-size:20px;line-height:1.15}
+.pfsum small{display:block;font-size:13px;font-weight:600}
+.pfsum .big{background:var(--yel);border-color:var(--yel);color:#3b2a00}
+.pfsum .big span{color:#5c4600}
+.up{color:var(--ok)}.down{color:var(--red)}.flat{color:var(--mute)}
+.pfcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:12px}
+.pfcard .seg button{min-height:36px;padding:0 12px;font-size:14px}
+.pfhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pfhead h2{margin:0;font-size:18px}
+#pfChart svg{display:block;width:100%;height:auto;margin-top:8px}
+#pfChart text{font:12px Outfit,system-ui,sans-serif;fill:var(--mute)}
+.mv{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.mv li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px;border-radius:12px;border:1px solid var(--line);cursor:pointer;background:var(--bg)}
+.mv img{width:40px;aspect-ratio:63/88;object-fit:cover;border-radius:4px;background:var(--line);display:block}
+.mv b{display:block;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv small{color:var(--mute);font-size:12px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv .r{text-align:right;font-weight:700;line-height:1.2}
+.mv .r small{font-weight:600}
+</style>
+<main id="viewGoal" class="wrap" hidden>
+  <details class="pfcard" id="gSetup" style="margin-top:0">
+    <summary><b>Sammelziel:</b> <span id="gSum">…</span></summary>
+    <label class="lbl" for="gSeries">Ära</label>
+    <select id="gSeries"><option>Lade …</option></select>
+    <span class="lbl">Kartentypen (mehrere möglich)</span>
+    <div class="seg" id="gTypes" role="group" aria-label="Kartentypen"></div>
+    <label class="lbl" for="gName">Nur Karten mit diesem Namen (optional, englisch)</label>
+    <input id="gName" placeholder="z. B. Charizard" autocomplete="off">
+    <details style="margin-top:12px"><summary id="gSetsSum" class="small" style="cursor:pointer">Sets auswählen</summary><div class="gsets" id="gSets"></div></details>
+    <button class="pri" id="gLoad" style="width:100%;margin-top:12px">Checkliste laden</button>
+  </details>
+  <section class="pfcard" id="gStats" hidden>
+    <div class="gstat"><b id="gHave"></b><span id="gPct"></span></div>
+    <div class="gprog"><i id="gBar" style="width:0"></i></div>
+    <div class="gstat small" style="margin:0"><span id="gMissVal"></span><span id="gCheap"></span></div>
+  </section>
+  <div class="gctl" id="gCtl" hidden>
+    <div class="seg" role="group" aria-label="Anzeigen"><button data-g="miss" aria-pressed="true">Fehlen mir</button><button data-g="have" aria-pressed="false">Habe ich</button><button data-g="all" aria-pressed="false">Alle</button></div>
+    <select id="gSort" aria-label="Sortierung"><option value="pa">Günstigste zuerst</option><option value="pd">Teuerste zuerst</option><option value="set">Nach Set</option><option value="name">Nach Name</option></select>
+    <select id="gLang" aria-label="Beim Antippen hinzufügen als"></select>
+    <input id="gFilter" placeholder="In der Liste suchen" autocomplete="off" style="grid-column:1/-1">
+  </div>
+  <p id="gMsg" aria-live="polite"></p>
+  <div class="grid gview" id="gGrid"></div>
+  <button id="gMore" hidden style="width:100%;margin-top:12px">Mehr anzeigen</button>
+</main>
+
+<main id="viewPf" class="wrap" hidden>
+  <div class="pfsum">
+    <div class="big"><span>Wert (Trend)</span><strong id="pfVal">0 €</strong></div>
+    <div><span>7 Tage</span><strong id="pf7">–</strong><small id="pf7p"></small></div>
+    <div><span>30 Tage</span><strong id="pf30">–</strong><small id="pf30p"></small></div>
+  </div>
+  <section class="pfcard" aria-labelledby="pfChartH">
+    <div class="pfhead"><h2 id="pfChartH">Wertverlauf</h2>
+      <div class="seg" role="group" aria-label="Zeitraum"><button data-r="7" aria-pressed="false">7 T</button><button data-r="30" aria-pressed="false">30 T</button><button data-r="90" aria-pressed="false">90 T</button><button data-r="0" aria-pressed="false">Alles</button></div>
+    </div>
+    <div id="pfChart"></div>
+    <p class="small" id="pfNote"></p>
+  </section>
+  <section class="pfcard" aria-labelledby="pfMovH">
+    <div class="pfhead"><h2 id="pfMovH">Mover</h2>
+      <div class="seg" role="group" aria-label="Vergleich"><button data-m="7" aria-pressed="false">7 Tage</button><button data-m="30" aria-pressed="false">30 Tage</button></div>
+    </div>
+    <h3 class="small" style="margin:12px 0 0;font-size:15px;color:var(--ok)">▲ Top-Mover</h3>
+    <ul class="mv" id="pfTop"></ul>
+    <h3 class="small" style="margin:14px 0 0;font-size:15px;color:var(--red)">▼ Flop-Mover</h3>
+    <ul class="mv" id="pfFlop"></ul>
+    <p class="small">Vergleich: aktueller Cardmarket-Trendpreis gegenüber dem Durchschnitt der letzten 7 bzw. 30 Tage, mal deine Anzahl. Karten unter 0,50 € und Karten ohne Cardmarket-Verlauf werden nicht gezählt.</p>
+  </section>
+  <button class="pri" id="pfRefresh" style="width:100%;margin-top:12px">Preise aktualisieren</button>
+</main>
+
+<style>
 .setview{position:fixed;inset:0;background:var(--bg);z-index:30;overflow:auto;overscroll-behavior:contain}
-.setview .top{position:sticky;top:0;background:var(--red);color:#fff;padding:12px 0;z-index:2}
+.setview .top{position:sticky;top:0;background:var(--blue);color:#fff;padding:12px 0;z-index:2}
 .setview .top .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
 .setview .top button{background:rgba(0,0,0,.22);color:#fff;border:0}
 .setview h2{margin:0;font-size:20px;line-height:1.15}
@@ -504,6 +606,8 @@ async function getCard(id, l){
   let c = await api('cards/' + encodeURIComponent(id), l);
   if (!c && isWest(l) && l !== 'en') c = await api('cards/' + encodeURIComponent(id), 'en');
   if (!c && isAsia(l)) for (const al of ASIA_ALT[l]){ try { c = await api('cards/' + encodeURIComponent(id), al); } catch {} if (c){ c._via = al; break; } }
+  /* alte asiatische Karte, als englisches Gegenstück gespeichert */
+  if (!c && isAsia(l)){ c = await api('cards/' + encodeURIComponent(id), 'en'); if (c){ c._eqv = true; c._en = c.name; c._enSet = c.set && c.set.name; } }
   if (!c) return null;
   c._lang = l;
   return enrich(c, l);
@@ -703,14 +807,17 @@ async function findByName(tokens, langs){
 
 /* ---------- UI: tabs ---------- */
 function show(v){
-  const scan = v === 'scan';
-  $('viewScan').hidden = !scan; $('viewCol').hidden = scan;
-  $('tabScan').setAttribute('aria-selected', scan); $('tabCol').setAttribute('aria-selected', !scan);
-  if (!scan) renderCol();
+  $('viewScan').hidden = v !== 'scan'; $('viewCol').hidden = v !== 'col'; $('viewPf').hidden = v !== 'pf'; $('viewGoal').hidden = v !== 'goal';
+  $('tabScan').setAttribute('aria-selected', v === 'scan'); $('tabCol').setAttribute('aria-selected', v === 'col'); $('tabPf').setAttribute('aria-selected', v === 'pf'); $('tabGoal').setAttribute('aria-selected', v === 'goal');
+  if (v === 'col') renderCol();
+  if (v === 'pf') renderPf();
+  if (v === 'goal') openGoal();
   window.scrollTo(0, 0);
 }
 $('tabScan').onclick = () => show('scan');
 $('tabCol').onclick = () => show('col');
+$('tabPf').onclick = () => show('pf');
+$('tabGoal').onclick = () => show('goal');
 
 const status = (msg, err) => { const s = $('status'); s.textContent = msg || ''; s.className = 'status' + (err ? ' err' : ''); };
 
@@ -1032,7 +1139,7 @@ async function claude(model, content, maxTokens){
   return (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
 }
 const AI_PROMPT = `You identify Pokémon TCG cards from a photo. Read what is PRINTED on the card. Reply with ONLY a JSON object, no other text:
-{"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050 (NOT the Pokédex number)","total":"number after the slash, empty if none","set_code":"printed set code if visible: western cards e.g. SVI, PAL (next to EN/DE); Japanese/Korean/Chinese/Thai cards print it bottom-left as a small code like SV2a, S12a, SM12a, M1L, SV-P – copy it exactly","set_name":"English name of the set/expansion if you know it, else empty","hp":"HP number printed top right, empty for trainers/energy","illustrator":"illustrator name after Illus., empty if unreadable","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
+{"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050 (NOT the Pokédex number; old Japanese cards often have no collector number – then empty)","total":"number after the slash, empty if none","set_code":"printed set code if visible: western cards e.g. SVI, PAL (next to EN/DE); Japanese/Korean/Chinese/Thai cards print it bottom-left as a small code like SV2a, S12a, SM12a, M1L, SV-P – copy it exactly","set_name":"English name of the set/expansion if you know it, else empty","hp":"HP number printed top right, empty for trainers/energy","illustrator":"illustrator name after Illus., empty if unreadable","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
 If the image shows no Pokémon card, return {"is_card":false}. If a field is unreadable, use an empty string; never guess the number.`;
 function jpegB64(src){
   const s = Math.min(1, 1100 / src.height), c = document.createElement('canvas');
@@ -1052,11 +1159,28 @@ async function aiRead(src, model){
 }
 const LANG_NAMES = { english: 'en', englisch: 'en', german: 'de', deutsch: 'de', french: 'fr', 'français': 'fr', francais: 'fr', italian: 'it', spanish: 'es', portuguese: 'pt', dutch: 'nl', polish: 'pl', russian: 'ru', japanese: 'ja', korean: 'ko', 'chinese (traditional)': 'zh-tw', 'traditional chinese': 'zh-tw', 'chinese (simplified)': 'zh-cn', 'simplified chinese': 'zh-cn', chinese: 'zh-tw', thai: 'th', indonesian: 'id' };
 const langCode = v => { const k = String(v || '').trim().toLowerCase(); return L[k] ? k : (LANG_NAMES[k] || null); };
+/* Alte asiatische Karten: In der Datenbank fehlen Bilder (Base- bis HGSS-Ära) oder ganze Sets (DP-Ära).
+   Das Artwork ist aber fast immer dasselbe wie bei der englischen Karte – daher per Bildvergleich das englische Gegenstück suchen */
+async function asiaEnglishEq(r, lang, say, src){
+  if (!src || !r.name_en) return null;
+  say('Alte ' + L[lang].n.replace(/isch.*$/, 'ische') + ' Karte – suche englisches Gegenstück per Bild …');
+  let list = (await findByName([r.name_en], ['en'])).filter(c => nameScore(c.name, r.name_en) >= 0.75 && safeImg(c.image));
+  if (!list.length) return null;
+  const tag = c => { if (!c) return c; c._lang = lang; c._eqv = true; c._en = c._en || c.name; if (r.name) c._printed = r.name; return c; };
+  const v = await visualPick(list, src, r.name_en, say, 140);
+  if (v.type === 'card'){
+    tag(v.card); v.variant = r.variant === 'reverse' ? 'holo' : 'normal';
+    v.note = 'als englisches Gegenstück erkannt – Preis der englischen Karte als Richtwert';
+    return v;
+  }
+  if (v.type === 'cands' && v.list.length){ v.list.forEach(tag); v.title = 'Alte ' + L[lang].n.replace(/isch.*$/, 'ische') + ' Karte – welches Motiv ist es?'; return v; }
+  return null;
+}
 /* Asiatische Karten: Set-Kürzel → Nummer/Gesamtzahl → Pokédex-Nummer, jeweils mit Schwester-Ausgaben und Bildvergleich */
 async function aiMatchAsia(r, lang, say, src){
   const num = String(r.number || '').replace(/\s/g, '').toUpperCase(), total = String(r.total || '').replace(/\s/g, '').toUpperCase();
   const nN = parseInt(num.replace(/\D/g, ''), 10);
-  const tag = c => { c._lang = lang; if (r.name_en) c._en = c._en || r.name_en; if (c._via && r.name && scriptLangs(r.name)[0] === lang) c._printed = r.name; return c; };
+  const tag = c => { c._lang = lang; if (r.name_en) c._en = c._en || r.name_en; if (c._via && r.name) c._printed = r.name; return c; };
   const nm = c => (c._via ? 0.5 : nameScore(c.name, r.name || ''));
   /* 1. Aufgedrucktes Set-Kürzel (sicherster Weg) */
   if (r.set_code && num){
@@ -1079,7 +1203,7 @@ async function aiMatchAsia(r, lang, say, src){
     let list = r.name ? await findByName([r.name], [lang]) : [];
     if (!list.length) list = await asiaByDex(r.name_en, lang);
     if (nN) { const same = list.filter(c => parseInt(c.localId, 10) === nN); if (same.length) list = same; }
-    if (!list.length) return null;
+    if (!list.length) return asiaEnglishEq(r, lang, say, src);
     /* volle Kartendaten ohne Preisabfrage (Preis kommt erst für die gewählte Karte) */
     const full = await Promise.all(list.slice(0, 40).map(async b => {
       for (const lg of [b._via || lang, ...(ASIA_ALT[lang] || [])]){ let c = null; try { c = await api('cards/' + encodeURIComponent(b.id), lg); } catch {} if (c){ if (lg !== lang) c._via = lg; return c; } }
@@ -1089,13 +1213,13 @@ async function aiMatchAsia(r, lang, say, src){
     await asiaFill(cands, lang);
     if (total && /^\d+$/.test(total)){ const t = cands.filter(c => c.set && c.set.cardCount && c.set.cardCount.official === +total); if (t.length) cands = t; }
   }
-  if (!cands.length) return null;
+  if (!cands.length) return asiaEnglishEq(r, lang, say, src);
   cands.forEach(tag);
   if (cands.length > 1){ const n = await narrow(cands, { hp: parseInt(r.hp, 10) || null, illus: r.illustrator || null }, say); if (n.length) cands = n; }
   if (cands.length === 1){
     const v = src ? await looksLike(cands[0], src) : null;
     if (v == null || v >= 0.45) return { type: 'card', card: cands[0], others: cands, variant: r.variant === 'reverse' ? 'holo' : 'normal', note: v == null && !safeImg(cands[0].image) ? 'kein Vergleichsbild – bitte prüfen' : '' };
-    return { type: 'cands', list: cands, title: 'Bitte prüfen – ist es diese Karte?' };
+    return (await asiaEnglishEq(r, lang, say, src)) || { type: 'cands', list: cands, title: 'Bitte prüfen – ist es diese Karte?' };
   }
   cands.sort((a, b) => nm(b) - nm(a));
   /* Genau eine Karte trägt den gedruckten Namen (gleiche Sprache): die nehmen, wenn das Bild nicht widerspricht */
@@ -1103,7 +1227,16 @@ async function aiMatchAsia(r, lang, say, src){
     const v = src ? await looksLike(cands[0], src) : null;
     if (v == null || v >= 0.45) return { type: 'card', card: cands[0], others: cands, variant: r.variant === 'reverse' ? 'holo' : 'normal' };
   }
-  if (src){ const v = await visualPick(cands, src, r.name || '', say); if (v.type === 'card'){ tag(v.card); v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; } return v; }
+  if (src){
+    /* ohne Vergleichsbilder (alte Sets) gleich das englische Gegenstück suchen */
+    if (!cands.some(c => safeImg(c.image))){ const e = await asiaEnglishEq(r, lang, say, src); if (e) return e; }
+    const v = await visualPick(cands, src, r.name || '', say);
+    if (v.type === 'card'){ tag(v.card); v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; return v; }
+    /* kein Kandidat sieht wie das Foto aus (z. B. nur neue Karten gleichen Namens gefunden) */
+    const top = v.list && v.list[0], sv = top ? await looksLike(top, src) : null;
+    if (sv == null || sv < 0.5){ const e = await asiaEnglishEq(r, lang, say, src); if (e) return e; }
+    return v;
+  }
   return { type: 'cands', list: cands, title: 'Mehrere Sets passen – welche ist es?' };
 }
 async function aiMatch(r, say, src){
@@ -1656,7 +1789,7 @@ function addToCol(c, variant, qty){
 }
 const itemPrice = x => { const p = x.prices || {}; return p[basis] ?? p.trend ?? p.avg30 ?? p.avg ?? null; };
 function totals(){ let v = 0, n = 0; col.forEach(x => { n += x.qty; v += (itemPrice(x) || 0) * x.qty; }); return { v, n }; }
-function updHeader(){ const t = totals(); $('hdrVal').textContent = eur(t.v); $('tabCount').textContent = t.n ? '(' + t.n + ')' : ''; }
+function updHeader(){ const t = totals(); $('hdrVal').textContent = eur(t.v); $('tabCount').textContent = t.n ? '(' + t.n + ')' : ''; try { recordHist(); if (!$('viewPf').hidden) renderPf(); if (!$('viewGoal').hidden && gCards) renderGoal(); } catch {} }
 const langShort = x => { const l = x.lang || 'de'; return L[l] ? L[l].s : l.toUpperCase(); };
 
 function renderCol(){
@@ -1725,6 +1858,7 @@ async function openSet(setId, lang){
         else { const m = new Map(alt.cards.map(c => [c.id, c.image])); base.cards = base.cards.map(c => c.image ? c : { ...c, image: m.get(c.id) }); }
       }
     }
+    if ((!base || !base.cards || !base.cards.length) && isAsia(lang)){ const e2 = await api('sets/' + encodeURIComponent(setId), 'en').catch(() => null); if (e2 && e2.cards && e2.cards.length){ base = e2; base._asLoc = true; } }
     if (!base || !base.cards){ $('svTitle').textContent = 'Set nicht gefunden'; return; }
     const enMap = new Map(((en && en.cards) || []).map(c => [c.id, c]));
     sv.lang = (base === loc || base._asLoc) ? lang : 'en';
@@ -1788,12 +1922,255 @@ $('btnRefresh').onclick = async () => {
   const keys = [...new Set(col.map(x => (isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id))];
   let done = 0, fail = 0; const cache = {};
   const q = keys.slice();
-  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { const c = await api('cards/' + encodeURIComponent(id), l); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (isAsia(l) && !hasCM(c)) await asiaFill([c], l); if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
+  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { let c = await api('cards/' + encodeURIComponent(id), l); if (!c && isAsia(l)) c = await api('cards/' + encodeURIComponent(id), 'en'); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (isAsia(l) && !hasCM(c)) await asiaFill([c], l); if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
   await Promise.all([run(), run(), run(), run()]);
   col.forEach(x => { const c = cache[(isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id]; if (c){ const p = cmPrices(c, x.variant); if (p){ x.prices = p; x.updated = Date.now(); } } });
   save(); renderCol(); btn.disabled = false;
   $('colStatus').textContent = 'Preise aktualisiert (' + new Date().toLocaleString('de-DE') + ')' + (fail ? ' – ' + fail + ' Karten nicht erreichbar.' : '.');
 };
+
+/* ---------- Portfolio: Wertverlauf und Mover ---------- */
+const HKEY = 'pkm-history';
+let hist = store.get(HKEY, {});
+let pfRange = store.get('pkm-pfrange', 30), pfMov = store.get('pkm-pfmov', 7), histTimer = null;
+function localDay(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+const dayMs = 864e5, dayOf = k => new Date(k + 'T12:00:00').getTime();
+/* Für den Verlauf zählt immer der Trendpreis (unabhängig von der Bewertungs-Auswahl), damit die Kurve vergleichbar bleibt */
+const trendOf = x => { const p = x.prices || {}; return p.trend ?? p.avg30 ?? p.avg ?? p.low ?? null; };
+const pfValue = () => col.reduce((a, x) => a + (trendOf(x) || 0) * x.qty, 0);
+function recordHist(){
+  if (!col.length) return;
+  const v = Math.round(pfValue() * 100) / 100, k = localDay(new Date());
+  if (hist[k] === v) return;
+  hist[k] = v; store.set(HKEY, hist);
+  clearTimeout(histTimer); histTimer = setTimeout(histToAccount, 4000);
+}
+function histToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('history').set({ days: hist }, { merge: true }); } catch {} }
+async function histFromAccount(){
+  try {
+    const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('history').get();
+    const days = d.exists && d.data().days || {};
+    const today = localDay(new Date());
+    for (const [k, v] of Object.entries(days)) if (k !== today || hist[k] == null) hist[k] = v;
+    store.set(HKEY, hist); recordHist(); histToAccount();
+    if (!$('viewPf').hidden) renderPf();
+  } catch {}
+}
+/* Veränderung gegenüber dem 7- bzw. 30-Tage-Durchschnitt (Cardmarket) */
+function moveOf(x, days){
+  const p = x.prices || {}, now = p.trend, ref = days === 30 ? p.avg30 : p.avg7;
+  if (!now || !ref || p.trendFixed || /TCGplayer/.test(p.src || '') || Math.max(now, ref) < 0.5) return null;
+  return { x, now, ref, d: (now - ref) * x.qty, pct: (now - ref) / ref * 100 };
+}
+function pfChange(days){
+  let a = 0, b = 0, n = 0;
+  col.forEach(x => { const m = moveOf(x, days); if (m){ a += m.now * x.qty; b += m.ref * x.qty; n++; } });
+  return n && b ? { d: a - b, pct: (a - b) / b * 100 } : null;
+}
+const sgn = v => v > 0.004 ? 'up' : v < -0.004 ? 'down' : 'flat';
+const eurS = v => (v > 0.004 ? '+' : '') + eur(v);
+const pctS = v => (v > 0.04 ? '+' : '') + v.toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' %';
+/* Geschätzte Vergangenheit aus den Cardmarket-Durchschnitten (bis eigene Tageswerte gesammelt sind) */
+function estPoints(){
+  const now = Date.now(), pts = [[30, 'avg30', 15], [7, 'avg7', 4], [1, 'avg1', 1]];
+  const out = pts.map(([, f, back]) => [now - back * dayMs, col.reduce((a, x) => { const p = x.prices || {}; return a + ((p.trendFixed ? null : p[f]) ?? trendOf(x) ?? 0) * x.qty; }, 0)]);
+  out.push([now, pfValue()]);
+  return out;
+}
+function pfChart(){
+  const now = Date.now(), from = pfRange ? now - pfRange * dayMs : -Infinity;
+  const rec = Object.entries(hist).map(([k, v]) => [dayOf(k), v]).filter(([t]) => t >= from - dayMs / 2).sort((a, b) => a[0] - b[0]);
+  const est = rec.length < 3 ? estPoints().filter(([t]) => t >= from) : [];
+  const all = rec.concat(est);
+  if (!all.length) return { svg: '<p class="empty">Noch keine Werte – füge Karten hinzu.</p>', note: '' };
+  const W = 340, H = 170, L0 = 8, R0 = 8, T0 = 14, B0 = 22;
+  let t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]));
+  if (t1 - t0 < dayMs) t0 = t1 - dayMs;
+  let v0 = Math.min(...all.map(p => p[1])), v1 = Math.max(...all.map(p => p[1]));
+  const pad = Math.max((v1 - v0) * 0.15, v1 * 0.02, 1); v0 = Math.max(0, v0 - pad); v1 += pad;
+  const X = t => L0 + (t - t0) / (t1 - t0) * (W - L0 - R0), Y = v => T0 + (1 - (v - v0) / (v1 - v0)) * (H - T0 - B0);
+  const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+  const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  let g = '';
+  [0.25, 0.5, 0.75].forEach(f => { const y = T0 + f * (H - T0 - B0); g += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)" stroke-width="1"/>'; });
+  g += '<text x="' + L0 + '" y="11">' + esc(eur(v1)) + '</text><text x="' + L0 + '" y="' + (H - B0 - 3) + '">' + esc(eur(v0)) + '</text>';
+  g += '<text x="' + L0 + '" y="' + (H - 6) + '">' + fmtD(t0) + '</text><text x="' + (W - R0) + '" y="' + (H - 6) + '" text-anchor="end">heute</text>';
+  if (est.length > 1) g += '<path d="' + path(est) + '" fill="none" stroke="#2a75bb" stroke-width="2.5" stroke-dasharray="5 5" stroke-linecap="round"/>';
+  if (rec.length > 1){
+    const area = path(rec) + ' L' + X(rec[rec.length - 1][0]).toFixed(1) + ' ' + (H - B0) + ' L' + X(rec[0][0]).toFixed(1) + ' ' + (H - B0) + ' Z';
+    g += '<path d="' + area + '" fill="#2a75bb" fill-opacity=".12"/><path d="' + path(rec) + '" fill="none" stroke="#2a75bb" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>';
+  }
+  const last = all.reduce((a, p) => p[0] >= a[0] ? p : a);
+  g += '<circle cx="' + X(last[0]).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="5" fill="#ffcb05" stroke="#2a75bb" stroke-width="2"/>';
+  const desc = 'Wertverlauf ' + (pfRange ? 'der letzten ' + pfRange + ' Tage' : 'gesamt') + ': von ' + eur(all[0][1]) + ' auf ' + eur(last[1]) + '.';
+  const note = rec.length < 3
+    ? 'Gestrichelt: geschätzt aus den Cardmarket-Durchschnittspreisen deiner heutigen Karten. Ab jetzt speichert die App jeden Tag deinen Gesamtwert' + (fbUser ? ' im Konto' : '') + ' – daraus wird die durchgezogene Linie.'
+    : rec.length + ' gespeicherte Tageswerte im Zeitraum' + (fbUser ? ' (im Konto)' : '') + ' – ein Wert pro Tag, an dem du die App öffnest.';
+  return { svg: '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(desc) + '">' + g + '</svg>', note };
+}
+function mvRow(m){
+  const x = m.x, c = sgn(m.d);
+  return '<li data-u="' + esc(x.uid) + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/low.webp') + '">' : '<img alt="">') +
+    '<div><b>' + esc(x.name) + '</b><small>' + esc(x.set) + ' · ' + esc(langShort(x)) + (x.qty > 1 ? ' · ' + x.qty + '×' : '') + ' · ' + esc(eur(m.now)) + '</small></div>' +
+    '<div class="r ' + c + '">' + esc(pctS(m.pct)) + '<small>' + esc(eurS(m.d)) + '</small></div></li>';
+}
+function renderPf(){
+  $('pfVal').textContent = eur(pfValue());
+  [[7, 'pf7'], [30, 'pf30']].forEach(([d, id]) => { const c = pfChange(d); $(id).textContent = c ? eurS(c.d) : '–'; $(id).className = c ? sgn(c.d) : ''; $(id + 'p').textContent = c ? pctS(c.pct) : ''; $(id + 'p').className = c ? sgn(c.d) : ''; });
+  document.querySelectorAll('#viewPf [data-r]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.r === pfRange));
+  document.querySelectorAll('#viewPf [data-m]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === pfMov));
+  const ch = pfChart(); $('pfChart').innerHTML = ch.svg; $('pfNote').textContent = ch.note;
+  const rows = col.map(x => moveOf(x, pfMov)).filter(Boolean);
+  const top = rows.filter(r => r.d > 0.004).sort((a, b) => b.d - a.d).slice(0, 5);
+  const flop = rows.filter(r => r.d < -0.004).sort((a, b) => a.d - b.d).slice(0, 5);
+  $('pfTop').innerHTML = top.length ? top.map(mvRow).join('') : '<li class="empty" style="cursor:default">Keine Karte ist gestiegen.</li>';
+  $('pfFlop').innerHTML = flop.length ? flop.map(mvRow).join('') : '<li class="empty" style="cursor:default">Keine Karte ist gefallen.</li>';
+}
+$('viewPf').addEventListener('click', e => {
+  const r = e.target.closest('[data-r]'); if (r){ pfRange = +r.dataset.r; store.set('pkm-pfrange', pfRange); renderPf(); return; }
+  const m = e.target.closest('[data-m]'); if (m){ pfMov = +m.dataset.m; store.set('pkm-pfmov', pfMov); renderPf(); return; }
+  const li = e.target.closest('li[data-u]'); if (li){ const x = col.find(y => y.uid === li.dataset.u); if (x) openSet(x.setId, x.lang); }
+});
+$('pfRefresh').onclick = () => { show('col'); $('btnRefresh').click(); };
+
+/* ---------- Checkliste: Sammelziel pro Ära, z. B. alle EX-, Mega- und BREAK-Karten der XY-Ära ---------- */
+const GOAL_TYPES = [['EX', 'EX', /(^|[ -])EX$/], ['MEGA', 'Mega', /^(M|Mega)[ -]/], ['BREAK', 'BREAK', / BREAK$/], ['GX', 'GX', /[ -]GX$/], ['V', 'V', / V$/], ['VMAX', 'VMAX', / VMAX$/], ['VSTAR', 'VSTAR', / VSTAR$/],
+  ['ex', 'ex', / ex$/], ['LVX', 'LV.X', /LV\.X$/], ['STAR', 'Star / Prisma', /(★|☆|◇|δ)$|Star$/], ['RAD', 'Radiant', /^Radiant /], ['ALL', 'Alle Karten', /./]];
+let goal = Object.assign({ series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '' }, store.get('pkm-goal', {}));
+let gCards = null, gShow = 'miss', gLimit = 240, gLast = null, gBusy = false, gSeriesSets = {};
+const pcache = store.get('pkm-pcache', {});
+const PDAY = 864e5;
+function goalSave(){ store.set('pkm-goal', goal); try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('goal').set(goal); } catch {} }
+async function goalFromAccount(){ try { const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('goal').get(); if (d.exists){ goal = Object.assign(goal, d.data()); store.set('pkm-goal', goal); if (!$('viewGoal').hidden) setupGoal(); } } catch {} }
+const goalMatch = name => goal.types.some(t => { const g = GOAL_TYPES.find(x => x[0] === t); return g && g[2].test(name); }) && (!goal.name || norm(name).includes(norm(goal.name)));
+async function seriesSets(id){ if (!gSeriesSets[id]) gSeriesSets[id] = api('series/' + encodeURIComponent(id), 'en').then(d => (d && d.sets || []).filter(x => !isPocketSet(x.id))).catch(e => { delete gSeriesSets[id]; throw e; }); return gSeriesSets[id]; }
+async function setupGoal(){
+  const sel = $('gSeries');
+  if (sel.options.length < 3){
+    try { const ser = ((await api('series', 'en')) || []).filter(x => x.id !== 'tcgp'); sel.innerHTML = ser.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join(''); } catch { sel.innerHTML = '<option value="xy">XY</option>'; }
+  }
+  sel.value = goal.series;
+  $('gTypes').innerHTML = GOAL_TYPES.map(t => '<button type="button" data-t="' + t[0] + '" aria-pressed="' + goal.types.includes(t[0]) + '">' + esc(t[1]) + '</button>').join('');
+  $('gName').value = goal.name || '';
+  $('gLang').innerHTML = LANGS.map(([c, n]) => '<option value="' + c + '">Antippen: + ' + esc(n) + '</option>').join('');
+  $('gLang').value = L[lastLang] ? lastLang : 'de';
+  await renderGoalSets();
+  goalSummary();
+}
+async function renderGoalSets(){
+  $('gSets').innerHTML = '<span class="small">Lade Sets …</span>';
+  try {
+    const sets = await seriesSets(goal.series);
+    $('gSets').innerHTML = sets.map(x => '<label><input type="checkbox" value="' + esc(x.id) + '"' + (goal.off.includes(x.id) ? '' : ' checked') + '> ' + esc(x.name) + '</label>').join('');
+    $('gSetsSum').textContent = 'Sets auswählen (' + sets.filter(x => !goal.off.includes(x.id)).length + ' von ' + sets.length + ')';
+  } catch (e) { $('gSets').innerHTML = '<span class="small err">Sets konnten nicht geladen werden.</span>'; }
+}
+function goalSummary(){
+  const sel = $('gSeries'), sn = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : goal.series;
+  const tn = goal.types.map(t => (GOAL_TYPES.find(x => x[0] === t) || [, t])[1]).join(', ');
+  $('gSum').textContent = sn + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '');
+}
+async function openGoal(){
+  await setupGoal();
+  if (!gCards) { if (store.get('pkm-goal-set', false)) loadGoal(); else $('gSetup').open = true; }
+  else renderGoal();
+}
+const priceOfCard = c => { const p = cmPrices(c, 'normal') || cmPrices(c, 'holo'); return p ? (p.trend ?? p.avg30 ?? p.avg ?? p.low) : null; };
+async function loadGoal(){
+  if (gBusy) return; gBusy = true;
+  store.set('pkm-goal-set', true);
+  $('gSetup').open = false; goalSummary();
+  $('gMsg').textContent = 'Lade Sets …'; $('gGrid').innerHTML = '';
+  try {
+    if (!goal.types.length) throw new Error('Bitte mindestens einen Kartentyp wählen.');
+    const sets = (await seriesSets(goal.series)).filter(x => !goal.off.includes(x.id));
+    const det = await Promise.all(sets.map(x => api('sets/' + encodeURIComponent(x.id), 'en').catch(() => null)));
+    const list = [];
+    det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name)) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
+    if (!list.length) throw new Error('Keine Karten gefunden – andere Typen oder Sets wählen.');
+    gCards = list; renderGoal();
+    /* Preise: aus dem Zwischenspeicher (1 Tag), sonst von TCGdex; was dort fehlt, portionsweise über PokéWallet (Zwischenspeicher 7 Tage) */
+    const now = Date.now(), need = [];
+    list.forEach(g => { const pc = pcache[g.id]; if (pc && now - pc[1] < (pc[2] === 'pw' ? 7 : 1) * PDAY){ g.price = pc[0]; g.src = pc[2]; } else need.push(g); });
+    let done = 0; const full = {};
+    await mapLimit(need, 10, async g => {
+      try { const c = await api('cards/' + encodeURIComponent(g.id), 'en'); if (c){ full[g.id] = c; const pr = priceOfCard(c); if (pr != null){ g.price = pr; g.src = 'cm'; pcache[g.id] = [pr, now, 'cm']; } if (!g.img && safeImg(c.image)) g.img = c.image; } } catch {}
+      if (++done % 20 === 0 || done === need.length){ $('gMsg').textContent = 'Lade Preise … ' + done + '/' + need.length; renderGoal(); }
+    });
+    store.set('pkm-pcache', pcache); renderGoal();
+    const noP = list.filter(g => g.price == null && (!pcache[g.id] || pcache[g.id][2] !== 'none' || now - pcache[g.id][1] > 7 * PDAY));
+    if (noP.length && pwOn()){
+      const batch = noP.slice(0, 30); let k = 0;
+      for (const g of batch){
+        $('gMsg').textContent = 'Hole fehlende Preise über PokéWallet … ' + (++k) + '/' + batch.length + (noP.length > batch.length ? ' (Rest beim nächsten Laden – Abfragelimit)' : '');
+        let c = full[g.id]; if (!c){ try { c = await api('cards/' + encodeURIComponent(g.id), 'en'); } catch {} }
+        if (!c) continue;
+        c._en = c.name; c._enSet = c.set && c.set.name;
+        const pp = await pwPricing(c).catch(() => null);
+        const pr = pp ? priceOfCard({ pricing: pp }) : null;
+        if (pr != null){ g.price = pr; g.src = 'pw'; pcache[g.id] = [pr, Date.now(), 'pw']; } else pcache[g.id] = [null, Date.now(), 'none'];
+        if (pwLastError && /Limit/.test(pwLastError)) break;
+      }
+      store.set('pkm-pcache', pcache);
+    }
+    const miss = list.filter(g => g.price == null).length;
+    $('gMsg').textContent = miss ? miss + (miss === 1 ? ' Karte' : ' Karten') + ' ohne Preis – sie stehen am Ende.' + (pwOn() ? '' : ' Mit einem PokéWallet-Schlüssel (Scannen → Einstellungen) findet die App mehr Preise.') : '';
+    renderGoal();
+  } catch (e) { $('gMsg').textContent = e.message || String(e); $('gSetup').open = true; }
+  finally { gBusy = false; }
+}
+function renderGoal(){
+  if (!gCards) return;
+  const owned = c => ownedQty(c.id);
+  const have = gCards.filter(c => owned(c) > 0), miss = gCards.filter(c => !owned(c));
+  $('gStats').hidden = false; $('gCtl').hidden = false;
+  $('gHave').textContent = have.length + ' von ' + gCards.length + ' Karten';
+  const pct = gCards.length ? have.length / gCards.length * 100 : 0;
+  $('gPct').textContent = pct.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %';
+  $('gBar').style.width = pct.toFixed(1) + '%';
+  const mp = miss.filter(c => c.price != null).map(c => c.price).sort((a, b) => a - b);
+  $('gMissVal').textContent = 'Fehlende zusammen: ' + eur(mp.reduce((a, b) => a + b, 0)) + (mp.length < miss.length ? ' (' + (miss.length - mp.length) + ' ohne Preis)' : '');
+  $('gCheap').textContent = mp.length ? 'Die ' + Math.min(10, mp.length) + ' günstigsten: ' + eur(mp.slice(0, 10).reduce((a, b) => a + b, 0)) : '';
+  document.querySelectorAll('#gCtl [data-g]').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === gShow));
+  const f = norm($('gFilter').value), sort = $('gSort').value;
+  let rows = (gShow === 'miss' ? miss : gShow === 'have' ? have : gCards.slice()).filter(c => !f || norm(c.name + ' ' + c.setName + ' ' + c.localId).includes(f));
+  const P = (c, dir) => c.price == null ? Infinity : dir * c.price;
+  const byNum = (a, b) => a.setIdx - b.setIdx || String(a.localId).localeCompare(String(b.localId), 'de', { numeric: true });
+  rows.sort(sort === 'pa' ? (a, b) => P(a, 1) - P(b, 1) || byNum(a, b) : sort === 'pd' ? (a, b) => P(a, -1) - P(b, -1) || byNum(a, b) : sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') || byNum(a, b) : byNum);
+  $('gGrid').innerHTML = rows.length ? rows.slice(0, gLimit).map(c => {
+    const q = owned(c);
+    return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
+      (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') +
+      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small><span class="pr">' + (c.price != null ? eur(c.price) : '<small>kein Preis</small>') + '</span></button>';
+  }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
+  $('gMore').hidden = rows.length <= gLimit;
+}
+$('gTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; goal.types = goal.types.includes(t) ? goal.types.filter(x => x !== t) : goal.types.concat(t); b.setAttribute('aria-pressed', goal.types.includes(t)); goalSummary(); });
+$('gSeries').onchange = async () => { goal.series = $('gSeries').value; goal.off = []; goalSummary(); await renderGoalSets(); };
+$('gSets').addEventListener('change', e => { const i = e.target; if (!i.value) return; goal.off = i.checked ? goal.off.filter(x => x !== i.value) : goal.off.concat(i.value); renderGoalSets(); });
+$('gName').oninput = () => { goal.name = $('gName').value.trim(); goalSummary(); };
+$('gLoad').onclick = () => { goal.name = $('gName').value.trim(); goalSave(); gCards = null; gLimit = 240; loadGoal(); };
+$('gCtl').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b){ gShow = b.dataset.g; gLimit = 240; renderGoal(); } });
+$('gSort').onchange = () => { store.set('pkm-gsort', $('gSort').value); renderGoal(); };
+$('gSort').value = store.get('pkm-gsort', 'pa');
+$('gFilter').oninput = () => renderGoal();
+$('gMore').onclick = () => { gLimit += 240; renderGoal(); };
+$('gGrid').addEventListener('click', async e => {
+  const b = e.target.closest('.cand'); if (!b || b.classList.contains('busy')) return;
+  b.classList.add('busy');
+  try {
+    const lang = $('gLang').value || 'de';
+    const c = await getCard(b.dataset.id, lang);
+    if (!c){ $('gMsg').textContent = 'Karte nicht gefunden.'; return; }
+    const en = addToCol(c, 'normal', 1); gLast = en.uid;
+    const g = gCards && gCards.find(x => x.id === b.dataset.id); if (g && g.price == null){ const pr = priceOfCard(c); if (pr != null) g.price = pr; }
+    $('gMsg').innerHTML = ''; $('gMsg').append('✓ ' + c.name + ' (' + L[lang].s + ') hinzugefügt');
+    const u = document.createElement('button'); u.textContent = 'Rückgängig'; u.onclick = () => { undoOne(gLast); gLast = null; $('gMsg').textContent = 'Rückgängig gemacht.'; renderGoal(); };
+    $('gMsg').append(u);
+    renderGoal();
+  } catch (err) { $('gMsg').textContent = 'Fehler: ' + (err.message || err); }
+  finally { b.classList.remove('busy'); }
+});
 
 function download(name, text, type){
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
@@ -1894,7 +2271,7 @@ async function onUser(u){
   col = [...map.values()];
   synced = new Map(remote.map(x => [x.uid, sj(x)]));
   store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
-  aiFromAccount(); pwFromAccount();
+  aiFromAccount(); pwFromAccount(); histFromAccount(); goalFromAccount();
   const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
   if (!push(okMsg)) setSync(okMsg);
   fbUnsub = cardsRef().onSnapshot(s => {
