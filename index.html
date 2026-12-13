@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.2 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.3 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.2</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.3</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -261,7 +261,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.2</p>
+  <p class="small">Kartenscanner Version 2.3</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -326,10 +326,10 @@ const hasCM = c => !!(c && c.pricing && c.pricing.cardmarket);
 /* Ergänzt Preis (aus dem englischen Datensatz) und englischen Namen für den Cardmarket-Link */
 async function enrich(c, l){
   c._lang = c._lang || l;
-  if (isWest(c._lang) && c._lang !== 'en' && (!c._en || !hasCM(c))){
+  if (isWest(c._lang) && c._lang !== 'en' && (!c._en || !hasCM(c) || !c.image)){
     try {
       const e = await api('cards/' + encodeURIComponent(c.id), 'en');
-      if (e){ c._en = e.name; if (!hasCM(c) && e.pricing) c.pricing = e.pricing; }
+      if (e){ c._en = e.name; if (!hasCM(c) && e.pricing) c.pricing = e.pricing; if (!c.image && e.image) c.image = e.image; }
     } catch {}
   }
   if (c._lang === 'en') c._en = c.name;
@@ -406,8 +406,10 @@ function parseNumber(text){
   const m = t.match(/([A-Z]{0,4}[0-9OoIl]{1,3})\s*\/\s*([A-Z]{0,4}[0-9OoIl]{2,3})/);
   if (!m) return null;
   const fix = s => s.replace(/^([A-Z]*)(.*)$/, (_, p, d) => p + d.replace(/[Oo]/g, '0').replace(/[Il]/g, '1'));
-  const num = fix(m[1]), total = fix(m[2]);
+  let num = fix(m[1]), total = fix(m[2]);
   if (!/\d/.test(num) || !/\d/.test(total)) return null;
+  /* Regelzeichen (z. B. „G“) direkt vor der Nummer gehört nicht dazu, wenn die Gesamtzahl nur aus Ziffern besteht */
+  if (/^\d+$/.test(total) && /^[A-Z]+\d+$/.test(num)) num = num.replace(/^[A-Z]+/, '');
   return { num, total };
 }
 
@@ -456,6 +458,7 @@ async function detectLang(cands, text, say = status){
   if (best.card){
     best.card._lang = best.lang; best.card._en = best.en.name;
     if (!hasCM(best.card) && best.en.pricing) best.card.pricing = best.en.pricing;
+    if (!best.card.image && best.en.image) best.card.image = best.en.image;
   }
   return best;
 }
@@ -522,12 +525,12 @@ function grabFromVideo(){
   c.getContext('2d').drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height);
   return c;
 }
-function region(src, y0, y1, invert, bin, target = 1600){
-  const w = src.width, h = src.height, sh = (y1 - y0) * h;
+function region(src, y0, y1, invert, bin, target = 1600, x0 = 0, x1 = 1){
+  const W = src.width, h = src.height, sh = (y1 - y0) * h, w = (x1 - x0) * W;
   const scale = Math.min(3, target / w);
   const c = document.createElement('canvas'); c.width = Math.round(w * scale); c.height = Math.round(sh * scale);
   const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
-  g.drawImage(src, 0, y0 * h, w, sh, 0, 0, c.width, c.height);
+  g.drawImage(src, x0 * W, y0 * h, w, sh, 0, 0, c.width, c.height);
   const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
   let mn = 255, mx = 0;
   for (let i = 0; i < p.length; i += 4){ const l = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]; p[i] = l; if (l < mn) mn = l; if (l > mx) mx = l; }
@@ -652,7 +655,7 @@ const refCache = new Map();
 let visOk = null, visFails = 0;
 function loadImg(url){ return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('Bild nicht ladbar')); im.src = url; }); }
 async function refSig(card){
-  const url = safeImg(card.image); if (!url) throw new Error('kein Bild');
+  const url = safeImg(card.image); if (!url) throw Object.assign(new Error('kein Bild'), { noImg: true });
   if (refCache.has(url)) return refCache.get(url);
   const p = (async () => {
     const im = await loadImg(url + '/low.webp');
@@ -707,9 +710,14 @@ async function partialCands(part, nameText, say){
       say('Nummer unvollständig (…/' + t + ') – lade ' + sets.length + ' passende Sets …');
       const out = [];
       for (const s of sets){
-        let det = null, l = langs[0];
-        for (const lg of langs){ try { det = await api('sets/' + encodeURIComponent(s.id), lg); } catch {} if (det && det.cards){ l = lg; break; } }
-        if (det && det.cards) det.cards.forEach(c => { c._lang = l; out.push(c); });
+        let en = null, loc = null;
+        try { en = await api('sets/' + encodeURIComponent(s.id), 'en'); } catch {}
+        if (lastLang !== 'en' && isWest(lastLang)) try { loc = await api('sets/' + encodeURIComponent(s.id), lastLang); } catch {}
+        const enMap = new Map(((en && en.cards) || []).map(c => [c.id, c]));
+        const base = (loc && loc.cards && loc.cards.length) ? loc.cards : ((en && en.cards) || []);
+        const l = base === ((en && en.cards) || []) ? 'en' : lastLang;
+        /* Fehlt das Bild in der Landessprache, das englische nehmen (gleiche Illustration) */
+        base.forEach(c => { c._lang = l; if (!c.image && enMap.get(c.id)) c.image = enMap.get(c.id).image; out.push(c); });
       }
       if (out.length) return out;
     }
@@ -880,8 +888,9 @@ async function analyze(src, say){
   }
   /* 1. Nummer lesen: eigene Erkennung nur für Ziffern/Großbuchstaben, kontrastreich aufbereitet */
   const raw = [];
-  const tryNum = async (y0, y1, inv, bin) => { const t = await ocr(region(src, y0, y1, inv, bin, 1400), 'num'); raw.push(t); return parseNumber(t); };
-  let nr = await tryNum(0.86, 1, false, true) || await tryNum(0.80, 0.93, false, true) || await tryNum(0.86, 1, false, false) || await tryNum(0.86, 1, true, true);
+  const tryNum = async (y0, y1, inv, bin, x0 = 0, x1 = 1) => { const t = await ocr(region(src, y0, y1, inv, bin, 1400, x0, x1), 'num'); raw.push(t); return parseNumber(t); };
+  let nr = await tryNum(0.86, 1, false, true) || await tryNum(0.80, 0.93, false, true) || await tryNum(0.86, 1, false, false)
+    || await tryNum(0.88, 1, false, true, 0, 0.55) || await tryNum(0.88, 1, false, true, 0.45, 1) || await tryNum(0.86, 1, true, true);
   const part = nr ? null : parsePartial(raw.join(' '));
   say(nr ? 'Nummer ' + nr.num + '/' + nr.total + ' – prüfe Karte …' : 'Nummer unvollständig – lese Namen …');
   /* 2. Namen lesen (kleineres Bild = schneller) */
@@ -906,7 +915,7 @@ async function analyze(src, say){
       if (toks.length){
         /* Name schlecht lesbar, aber lateinische Schrift: zuletzt genutzte Sprache annehmen */
         let lc = null; try { lc = lastLang !== 'en' ? await api('cards/' + encodeURIComponent(card.id), lastLang) : null; } catch {}
-        const c = lc || card; c._lang = lc ? lastLang : 'en'; c._en = card.name; if (!hasCM(c) && card.pricing) c.pricing = card.pricing;
+        const c = lc || card; c._lang = lc ? lastLang : 'en'; c._en = card.name; if (!hasCM(c) && card.pricing) c.pricing = card.pricing; if (!c.image) c.image = card.image;
         return { type: 'card', card: c, others: cands, note: 'Sprache bitte prüfen' };
       }
     }
