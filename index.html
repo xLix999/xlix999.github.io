@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.10 (13.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.11 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -43,7 +43,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.10</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.11</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -296,7 +296,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.10</p>
+  <p class="small">xLixDex Version 3.11</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -415,12 +415,18 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .slsum .big span{color:#5c4600}
 .sladd{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:12px}
 .sladd .row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.slres{display:grid;gap:6px;margin-top:8px}
-.slres button,.slitem{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;font-weight:400;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 8px;min-height:0;width:100%}
+.slres{display:grid;gap:8px;margin-top:8px;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.slres .sl{display:block;text-align:left;font-weight:400;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px;min-height:0;width:100%}
+.slres .sl .ph{aspect-ratio:1;border-radius:8px;background:#fff;display:grid;place-items:center;overflow:hidden;font-size:12px;font-weight:800;color:var(--mute)}
+.slres .sl .ph img{width:100%;height:100%;object-fit:contain}
+.slres .sl b{display:block;font-size:14px;line-height:1.2;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slres .sl small{display:block;color:var(--mute);font-size:12px}
+.slres .sl strong{display:block;font-size:14px;margin-top:2px}
+.slitem{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;font-weight:400;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 8px;min-height:0;width:100%}
 .slimg{width:48px;height:48px;border-radius:8px;background:var(--line);display:grid;place-items:center;overflow:hidden;font-size:11px;font-weight:800;color:var(--mute);text-align:center;line-height:1.1}
 .slimg img{width:100%;height:100%;object-fit:contain}
-.slres b,.slitem b{display:block;line-height:1.2}
-.slres small,.slitem small{display:block;color:var(--mute);font-size:13px}
+.slitem b{display:block;line-height:1.2}
+.slitem small{display:block;color:var(--mute);font-size:13px}
 .slitem{background:var(--card);grid-template-columns:48px minmax(0,1fr) auto}
 .slitem .r{text-align:right}
 .slitem .r strong{display:block;font-size:17px}
@@ -2238,6 +2244,21 @@ async function slPrice(x){
   return { price: null, src: null };
 }
 const slImgOf = x => { const i = x.images || (x.card_info && x.card_info.images) || x.image || (x.card_info && x.card_info.image); const u = typeof i === 'string' ? i : i && (i.small || i.medium || i.large || i.url || (Array.isArray(i) ? i[0] : '')); return typeof u === 'string' && /^https:\/\//.test(u) ? u : ''; };
+/* Produktfotos von PokéWallet (brauchen den Schlüssel im Header → als Blob laden) */
+const pwImgCache = new Map();
+function pwImage(id){
+  if (!id || !pwOn()) return Promise.resolve(null);
+  if (!pwImgCache.has(id)) pwImgCache.set(id, (async () => {
+    const r = await fetch('https://api.pokewallet.io/images/' + encodeURIComponent(id) + '?size=low', { headers: { 'X-API-Key': pw.key } });
+    if (!r.ok) return null;
+    const b = await r.blob(); return b.size ? URL.createObjectURL(b) : null;
+  })().catch(() => null));
+  return pwImgCache.get(id);
+}
+/* kleines Vorschaubild (ca. 5 KB), wird beim Produkt gespeichert und mit dem Konto geteilt */
+async function thumbOfUrl(url, w = 160){
+  try { const im = await loadImg(url); const c = document.createElement('canvas'); const s = w / Math.max(im.naturalWidth, im.naturalHeight); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.8); } catch { return ''; }
+}
 async function slSearch(){
   const q = $('slQ').value.trim(); if (!q) return;
   if (!pwOn()){ $('slMsg').textContent = 'Für die Preissuche brauchst du einen PokéWallet-Schlüssel (Scan → Einstellungen). Trag das Produkt unten selbst ein.'; slPick(null); return; }
@@ -2250,7 +2271,8 @@ async function slSearch(){
     const rows = await Promise.all(res.slice(0, 15).map(async x => Object.assign({ x }, await slPrice(x))));
     slCands = rows;
     $('slMsg').textContent = rows.length + ' Treffer – tippe auf dein Produkt.';
-    $('slRes').innerHTML = rows.map((r, i) => { const ci = r.x.card_info || {}, img = slImgOf(r.x); return '<button data-i="' + i + '"><div class="slimg">' + (img ? '<img loading="lazy" alt="" src="' + esc(img) + '">' : esc(slType(ci.name))) + '</div><div><b>' + esc(ci.name || '?') + '</b><small>' + esc(ci.set_name || '') + '</small></div><strong>' + (r.price != null ? esc(eur(r.price)) : '–') + '</strong></button>'; }).join('');
+    $('slRes').innerHTML = rows.map((r, i) => { const ci = r.x.card_info || {}; return '<button class="sl" data-i="' + i + '" aria-label="' + esc((ci.name || '') + ', ' + (ci.set_name || '') + (r.price != null ? ', ' + eur(r.price) : '')) + '"><div class="ph" id="slph' + i + '">' + esc(slType(ci.name)) + '</div><b>' + esc(ci.name || '?') + '</b><small>' + esc(ci.set_name || '') + '</small><strong>' + (r.price != null ? esc(eur(r.price)) : '<small>kein Preis</small>') + '</strong></button>'; }).join('');
+    rows.forEach((r, i) => pwImage(r.x.id).then(u => { r.imgUrl = u; const ph = $('slph' + i); if (u && ph) ph.innerHTML = '<img alt="" src="' + u + '">'; }));
   } catch (e) { $('slMsg').textContent = (e.message || String(e)) + ' – trag es unten einfach ohne Preis ein, die App sucht ihn später.'; slPick(null); }
 }
 let slCands = [];
@@ -2264,7 +2286,7 @@ function slPick(r){
   if (!r){ $('slName').value = $('slQ').value.trim(); $('slType').value = slType($('slName').value) === 'Sealed' ? 'Display' : slType($('slName').value); $('slSet').value = ''; setTimeout(() => $('slName').focus(), 50); }
   $('slForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-function slAdd(){
+async function slAdd(){
   const r = slPicked; if (!r) return;
   if (r.manual && !$('slName').value.trim()){ $('slMsg').textContent = 'Bitte einen Namen eintragen.'; $('slName').focus(); return; }
   const qty = Math.max(1, parseInt($('slQty').value, 10) || 1), buy = parseFloat(String($('slBuy').value).replace(',', '.')), man = parseFloat(String($('slMan').value).replace(',', '.'));
@@ -2273,11 +2295,20 @@ function slAdd(){
   const hasMan = isFinite(man) && man >= 0 && String($('slMan').value).trim() !== '';
   const it = { uid: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pw: r.x ? (r.x.id || '') : '', name: nm, set: r.manual ? $('slSet').value.trim() : (ci.set_name || ''), type: r.manual ? $('slType').value : slType(nm), lang: $('slLang').value || 'de', qty,
     buy: isFinite(buy) && buy > 0 ? buy : null, price: r.price != null ? r.price : (hasMan ? man : null), src: r.price != null ? r.src : hasMan ? 'manual' : 'pending', img: r.x ? slImgOf(r.x) : '', added: Date.now(), updated: Date.now() };
+  if (r.x){ const u = r.imgUrl || await pwImage(r.x.id); if (u) it.img = await thumbOfUrl(u); }
   sealed.push(it); sealedSave();
   $('slForm').hidden = true; $('slRes').innerHTML = ''; slPicked = null;
   $('slMsg').textContent = '✓ ' + it.name + ' hinzugefügt.' + (it.price == null ? ' Den Preis sucht die App beim nächsten „Sealed-Preise aktualisieren“.' : '');
 }
+let slThumbBusy = false;
+async function slBackfillThumbs(){
+  if (slThumbBusy || !pwOn()) return; slThumbBusy = true;
+  let ch = false;
+  for (const x of sealed) if (x.pw && (!x.img || !/^data:/.test(x.img))){ const u = await pwImage(x.pw); if (u){ const t = await thumbOfUrl(u); if (t){ x.img = t; ch = true; } } }
+  slThumbBusy = false; if (ch) sealedSave();
+}
 function renderSealed(){
+  setTimeout(slBackfillThumbs, 500);
   const val = sealed.reduce((a, x) => a + (x.price || 0) * x.qty, 0), cnt = sealed.reduce((a, x) => a + x.qty, 0);
   const wb = sealed.filter(x => x.buy != null), buy = wb.reduce((a, x) => a + x.buy * x.qty, 0), now = wb.reduce((a, x) => a + (x.price || 0) * x.qty, 0);
   $('slVal').textContent = eur0(val); $('slCnt').textContent = cnt;
@@ -2296,7 +2327,7 @@ function renderSealed(){
 }
 $('slGo').onclick = slSearch;
 $('slQ').addEventListener('keydown', e => { if (e.key === 'Enter') slSearch(); });
-$('slRes').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) slPick(slCands[+b.dataset.i]); });
+$('slRes').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b) return; document.querySelectorAll('#slRes .sl').forEach(x => x.style.outline = ''); b.style.outline = '3px solid var(--blue)'; slPick(slCands[+b.dataset.i]); });
 $('slManual').onclick = () => slPick(null);
 $('slAdd').onclick = slAdd;
 $('slList').addEventListener('click', e => {
@@ -2319,7 +2350,7 @@ async function slRefreshOne(x){
       const res = (d.results || []).filter(y => { const ci = y.card_info || {}; return (ci.product_type && ci.product_type !== 'card') || (!ci.card_number && SEALED_RE.test(ci.name || '')); });
       let best = null, bs = 0;
       res.forEach(y => { const ci = y.card_info || {}; const sc = nameScore(x.name, ci.name || '') + (x.set && ci.set_name ? 0.3 * nameScore(x.set, ci.set_name) : 0) + (slType(ci.name) === x.type ? 0.2 : 0); if (sc > bs){ bs = sc; best = y; } });
-      if (best && bs >= 0.8){ const p = await slPrice(best); if (p.price != null){ x.pw = best.id || ''; x.price = p.price; x.src = p.src; if (!x.img) x.img = slImgOf(best); x.updated = Date.now(); } }
+      if (best && bs >= 0.8){ const p = await slPrice(best); if (p.price != null){ x.pw = best.id || ''; x.price = p.price; x.src = p.src; x.updated = Date.now(); } }
     } catch (e) { $('slMsg').textContent = e.message || String(e); }
     return;
   }
