@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.8 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.9 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.8</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.9</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -203,7 +203,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .tools>*{flex:1 1 150px}
 .list{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px}
-.item{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
+.item{cursor:pointer;display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px}
 .item img{width:56px;aspect-ratio:63/88;object-fit:cover;border-radius:6px;background:var(--line);display:block}
 .item b{display:block;line-height:1.2}
 .item small{color:var(--mute);font-size:13px;display:block}
@@ -212,6 +212,16 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .item .ops{display:flex;gap:4px;justify-content:flex-end;margin-top:4px}
 .item .ops button{min-height:36px;width:36px;padding:0;border-radius:10px}
 .empty{text-align:center;color:var(--mute);padding:40px 16px}
+.viewseg{grid-column:1/-1}.viewseg button{flex:1}
+.list.grid2{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;position:relative}
+.tile img{width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:9px;display:block;background:var(--line)}
+.tile b{display:block;font-size:14px;line-height:1.2;margin-top:6px}
+.tile small{display:block;color:var(--mute);font-size:13px}
+.tile .tv{font-weight:800;font-size:15px;margin-top:2px}
+.tile .cnt{position:absolute;top:12px;right:12px;background:var(--ink);color:var(--bg);font-weight:800;font-size:13px;border-radius:999px;padding:1px 8px}
+.tile .lg{position:absolute;top:12px;left:12px}
+.tile .lg.badge{margin:0}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:16px;z-index:20}
 .modal>div{background:var(--bg);border-radius:18px;padding:20px;max-width:380px;width:100%}
 .modal p{margin:0 0 16px}
@@ -261,6 +271,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
       <option value="avg30">Bewertung: 30-Tage-Ø</option>
       <option value="low">Bewertung: Ab-Preis</option>
     </select>
+    <div class="seg viewseg" role="group" aria-label="Ansicht"><button id="vList" aria-pressed="true">Liste</button><button id="vGrid" aria-pressed="false">Raster</button></div>
   </div>
   <div class="tools">
     <button class="pri" id="btnRefresh">Preise aktualisieren</button>
@@ -271,10 +282,40 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.8</p>
+  <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
+  <p class="small">Kartenscanner Version 2.9</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
+<style>
+.setview{position:fixed;inset:0;background:var(--bg);z-index:30;overflow:auto;overscroll-behavior:contain}
+.setview .top{position:sticky;top:0;background:var(--red);color:#fff;padding:12px 0;z-index:2}
+.setview .top .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center}
+.setview .top button{background:rgba(0,0,0,.22);color:#fff;border:0}
+.setview h2{margin:0;font-size:20px;line-height:1.15}
+.setview .prog{font-size:14px;opacity:.9}
+.setview .bar2{height:6px;background:rgba(255,255,255,.3);border-radius:3px;margin-top:6px;overflow:hidden}
+.setview .bar2 i{display:block;height:100%;background:var(--yel)}
+.setview .ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0}
+.setview .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+.setview .cand{position:relative}
+.setview .cand.own{border-color:var(--ok);border-width:2px}
+.setview .cand .cnt{position:absolute;top:10px;right:10px;background:var(--ok);color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:1px 8px}
+.setview .cand.busy{opacity:.5}
+.setview .msg{min-height:22px;margin:0 0 8px;color:var(--mute);font-size:14px}
+.setview .msg button{min-height:32px;padding:0 10px;margin-left:8px;font-size:14px}
+</style>
+<div class="setview" id="setView" hidden role="dialog" aria-modal="true" aria-labelledby="svTitle">
+  <div class="top"><div class="wrap">
+    <button id="svBack" aria-label="Zurück zur Sammlung">← Zurück</button>
+    <div><h2 id="svTitle">Set</h2><div class="prog" id="svProg"></div><div class="bar2"><i id="svBar" style="width:0"></i></div></div>
+  </div></div>
+  <div class="wrap">
+    <div class="ctl"><input id="svFilter" placeholder="Im Set suchen (Name oder Nummer)" autocomplete="off"><label class="toggle"><input type="checkbox" id="svMissing"> Nur fehlende</label></div>
+    <p class="msg" id="svMsg" aria-live="polite">Tippe auf eine Karte, um sie 1× hinzuzufügen.</p>
+    <div class="grid" id="svGrid"></div>
+  </div>
+</div>
 <div id="modal"></div>
 
 <script>
@@ -1372,6 +1413,17 @@ function renderCol(){
     : s === 'set' ? (a, b) => (a.set.localeCompare(b.set, 'de') || (parseInt(a.num) || 0) - (parseInt(b.num) || 0))
     : s === 'lang' ? (a, b) => langShort(a).localeCompare(langShort(b)) || a.name.localeCompare(b.name, 'de')
     : (a, b) => (itemPrice(b) || 0) * b.qty - (itemPrice(a) || 0) * a.qty);
+  const grid = view === 'grid';
+  $('list').classList.toggle('grid2', grid);
+  if (grid){
+    $('list').innerHTML = items.length ? items.map(x => {
+      const pr = itemPrice(x);
+      return '<li class="tile item2" data-u="' + esc(x.uid) + '" tabindex="0" aria-label="' + esc(x.name + ', ' + x.qty + '×, Set öffnen') + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/high.webp') + '">' : '<img alt="">') +
+        '<span class="badge lg">' + esc(langShort(x)) + '</span>' + (x.qty > 1 ? '<span class="cnt">' + x.qty + '×</span>' : '') +
+        '<b>' + esc(x.name) + '</b><small>' + esc(x.set + ' · ' + x.num + (x.total ? '/' + x.total : '') + (x.variant === 'holo' ? ' · Holo/Reverse' : '')) + '</small><div class="tv">' + eur(pr == null ? null : pr * x.qty) + '</div></li>';
+    }).join('') : '<li class="empty">' + (col.length ? 'Keine Karte passt zur Suche.' : 'Noch keine Karten. Scanne deine erste Karte im Tab „Scannen“.') + '</li>';
+    return;
+  }
   $('list').innerHTML = items.length ? items.map(x => {
     const pr = itemPrice(x);
     return '<li class="item" data-u="' + esc(x.uid) + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/low.webp') + '">' : '<img alt="">') +
@@ -1379,6 +1431,10 @@ function renderCol(){
       '<div class="r"><strong>' + eur(pr == null ? null : pr * x.qty) + '</strong><div class="ops"><button data-o="-1" aria-label="Weniger">−</button><button data-o="1" aria-label="Mehr">+</button><button data-o="del" aria-label="Entfernen">✕</button></div></div></li>';
   }).join('') : '<li class="empty">' + (col.length ? 'Keine Karte passt zur Suche.' : 'Noch keine Karten. Scanne deine erste Karte im Tab „Scannen“.') + '</li>';
 }
+let view = store.get('pkm-view', 'list');
+function setView(v){ view = v; store.set('pkm-view', v); $('vList').setAttribute('aria-pressed', v === 'list'); $('vGrid').setAttribute('aria-pressed', v === 'grid'); renderCol(); }
+$('vList').onclick = () => setView('list'); $('vGrid').onclick = () => setView('grid');
+$('vList').setAttribute('aria-pressed', view === 'list'); $('vGrid').setAttribute('aria-pressed', view === 'grid');
 $('filter').oninput = renderCol;
 $('sort').onchange = renderCol;
 $('basis').onchange = () => { basis = $('basis').value; store.set('pkm-basis', basis); updHeader(); renderCol(); };
@@ -1389,8 +1445,68 @@ function confirmBox(msg, ok){
   $('mYes').onclick = () => { $('modal').innerHTML = ''; ok(); };
   $('mYes').focus();
 }
+/* ---------- Set-Ansicht: alle Karten eines Sets, fehlende schnell hinzufügen ---------- */
+let sv = null;
+async function openSet(setId, lang){
+  if (!setId) return;
+  lang = lang || 'en';
+  sv = { setId, lang, cards: [], name: setId, total: 0 };
+  $('svTitle').textContent = 'Lade Set …'; $('svProg').textContent = ''; $('svBar').style.width = '0'; $('svGrid').innerHTML = '';
+  $('svMsg').textContent = 'Tippe auf eine Karte, um sie 1× hinzuzufügen.'; $('svFilter').value = ''; $('svMissing').checked = false;
+  $('setView').hidden = false; document.body.style.overflow = 'hidden'; $('svBack').focus();
+  try {
+    const [loc, en] = await Promise.all([api('sets/' + encodeURIComponent(setId), lang).catch(() => null), isWest(lang) && lang !== 'en' ? api('sets/' + encodeURIComponent(setId), 'en').catch(() => null) : Promise.resolve(null)]);
+    const base = (loc && loc.cards && loc.cards.length) ? loc : en;
+    if (!base || !base.cards){ $('svTitle').textContent = 'Set nicht gefunden'; return; }
+    const enMap = new Map(((en && en.cards) || []).map(c => [c.id, c]));
+    sv.lang = base === loc ? lang : 'en';
+    sv.name = base.name; sv.total = (base.cardCount && base.cardCount.official) || base.cards.length;
+    sv.cards = base.cards.map(c => ({ ...c, image: c.image || (enMap.get(c.id) || {}).image }));
+    $('svTitle').textContent = sv.name;
+    renderSet();
+  } catch (e) { $('svTitle').textContent = 'Fehler beim Laden'; $('svMsg').textContent = String(e.message || e); }
+}
+function ownedQty(id){ return col.filter(x => x.id === id).reduce((a, x) => a + x.qty, 0); }
+function renderSet(){
+  if (!sv) return;
+  const owned = sv.cards.filter(c => ownedQty(c.id) > 0).length;
+  $('svProg').textContent = owned + ' von ' + sv.cards.length + ' Karten gesammelt';
+  $('svBar').style.width = (sv.cards.length ? Math.round(owned / sv.cards.length * 100) : 0) + '%';
+  const f = norm($('svFilter').value), miss = $('svMissing').checked;
+  const list = sv.cards.filter(c => (!f || norm(c.name + ' ' + c.localId).includes(f)) && (!miss || !ownedQty(c.id)));
+  $('svGrid').innerHTML = list.length ? list.map(c => {
+    const q = ownedQty(c.id), img = safeImg(c.image);
+    return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : '') + ' – hinzufügen') + '">' +
+      (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
+      (q ? '<span class="cnt">' + q + '×</span>' : '') + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small></button>';
+  }).join('') : '<p class="empty">' + (miss ? 'Du hast alle Karten dieses Sets – Glückwunsch!' : 'Keine Karte passt zur Suche.') + '</p>';
+}
+function closeSet(){ $('setView').hidden = true; document.body.style.overflow = ''; sv = null; renderCol(); }
+$('svBack').onclick = closeSet;
+$('svFilter').oninput = renderSet; $('svMissing').onchange = renderSet;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setView').hidden) closeSet(); });
+let svLast = null;
+$('svGrid').addEventListener('click', async e => {
+  const b = e.target.closest('.cand'); if (!b || !sv || b.classList.contains('busy')) return;
+  b.classList.add('busy');
+  try {
+    const c = await getCard(b.dataset.id, sv.lang);
+    if (!c){ $('svMsg').textContent = 'Karte nicht gefunden.'; return; }
+    const en = addToCol(c, 'normal', 1);
+    const p = cmPrices(c, 'normal'), pr = p ? (p[basis] ?? p.trend ?? p.avg30 ?? p.avg) : null;
+    svLast = en.uid;
+    $('svMsg').innerHTML = '';
+    $('svMsg').append('✓ ' + c.name + ' hinzugefügt' + (pr != null ? ' (' + eur(pr) + ')' : ''));
+    const u = document.createElement('button'); u.textContent = 'Rückgängig'; u.onclick = () => { undoOne(svLast); svLast = null; $('svMsg').textContent = 'Rückgängig gemacht.'; renderSet(); };
+    $('svMsg').append(u);
+    renderSet();
+  } catch (err) { $('svMsg').textContent = 'Fehler: ' + (err.message || err); }
+  finally { b.classList.remove('busy'); }
+});
+$('list').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('item2')){ e.preventDefault(); e.target.click(); } });
 $('list').addEventListener('click', e => {
-  const b = e.target.closest('[data-o]'); if (!b) return;
+  const b = e.target.closest('[data-o]');
+  if (!b){ const li = e.target.closest('.item, .item2'); if (!li) return; const x = col.find(i => i.uid === li.dataset.u); if (x) openSet(x.setId || setOf(x.id), x.lang || 'de'); return; }
   const x = col.find(i => i.uid === b.closest('.item').dataset.u); if (!x) return;
   const o = b.dataset.o;
   if (o === 'del' || (o === '-1' && x.qty === 1)){
