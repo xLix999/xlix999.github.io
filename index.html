@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.0 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.1 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.0</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.1</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -260,7 +260,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.0</p>
+  <p class="small">Kartenscanner Version 2.1</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -1250,6 +1250,9 @@ const fbConfig = () => FIREBASE_CONFIG || store.get('pkm-fb', null);
 const keyOf = x => x.id + '|' + x.variant + '|' + (x.lang || 'de');
 const docId = uid => String(uid).replace(/\//g, '_');
 const clean = x => JSON.parse(JSON.stringify(x));
+/* Vergleich unabhängig von der Feld-Reihenfolge (Firebase liefert Felder in anderer Reihenfolge zurück) */
+const sortKeys = v => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortKeys(v[k]), o), {}) : v;
+const sj = x => JSON.stringify(sortKeys(clean(x)));
 function setSync(t, err){ const e = $('accSync'); e.textContent = t || ''; e.className = 'small' + (err ? ' err' : ''); }
 function authMsg(e){
   const c = (e && e.code) || '';
@@ -1297,14 +1300,14 @@ async function onUser(u){
     else if ((x.updated || 0) > (r.updated || 0)) map.set(keyOf(x), x);
   }
   col = [...map.values()];
-  synced = new Map(remote.map(x => [x.uid, JSON.stringify(x)]));
+  synced = new Map(remote.map(x => [x.uid, sj(x)]));
   store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
   const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
   if (!push(okMsg)) setSync(okMsg);
   fbUnsub = cardsRef().onSnapshot(s => {
     if (s.metadata && s.metadata.hasPendingWrites) return;
     const list = s.docs.map(d => d.data());
-    const fresh = new Map(list.map(x => [x.uid, JSON.stringify(x)]));
+    const fresh = new Map(list.map(x => [x.uid, sj(x)]));
     const same = fresh.size === synced.size && [...fresh].every(([k, v]) => synced.get(k) === v);
     if (same) return;
     col = list; synced = fresh;
@@ -1316,7 +1319,7 @@ function push(okMsg){
   if (!fb || !fbUser) return false;
   const ref = cardsRef(), cur = new Map(col.map(x => [x.uid, x]));
   const ops = [];
-  for (const [uid, x] of cur){ const j = JSON.stringify(x); if (synced.get(uid) !== j){ ops.push(b => b.set(ref.doc(docId(uid)), clean(x))); synced.set(uid, j); } }
+  for (const [uid, x] of cur){ const j = sj(x); if (synced.get(uid) !== j){ ops.push(b => b.set(ref.doc(docId(uid)), clean(x))); synced.set(uid, j); } }
   for (const uid of [...synced.keys()]) if (!cur.has(uid)){ ops.push(b => b.delete(ref.doc(docId(uid)))); synced.delete(uid); }
   if (!ops.length) return false;
   setSync('Speichere online …');
