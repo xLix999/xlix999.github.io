@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.7 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.8 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.7</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.8</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -271,7 +271,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.7</p>
+  <p class="small">Kartenscanner Version 2.8</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -377,7 +377,8 @@ function pwPricing(c){
       let best = null, bs = 0;
       for (const x of (d.results || [])){
         const ci = x.card_info || {};
-        if (!x.cardmarket || String(ci.card_number || '').replace(/^0+(?=\d)/, '') !== num) continue;
+        /* PokéWallet schreibt die Nummer als „107/106“ oder „003/132“ */
+        if (!x.cardmarket || String(ci.card_number || '').split('/')[0].trim().replace(/^0+(?=\d)/, '').toUpperCase() !== num.toUpperCase()) continue;
         const nm = String(ci.clean_name || ci.name || '').replace(/\(.*?\)/g, ' ');
         const sc = nameScore(en, nm) + (setName && ci.set_name ? 0.5 * nameScore(setName, ci.set_name) : 0) + (ci.set_code && setId && ci.set_code.toLowerCase() === setId.toLowerCase() ? 0.8 : 0);
         if (sc > bs && pwToCM(x)){ bs = sc; best = x; }
