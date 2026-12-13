@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 3.3 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 3.4 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -39,7 +39,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.3</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.4</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -286,7 +286,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 3.3</p>
+  <p class="small">Kartenscanner Version 3.4</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -410,6 +410,28 @@ function pwToCM(x){
   put(base, ''); if (alt) put(alt, '-holo');
   return { cardmarket: cm };
 }
+/* Letzte Preisquelle: TCGplayer-Marktpreis (USA, in Dollar) aus PokéWallet – nur wenn es nirgends einen Cardmarket-Preis gibt (z. B. DP-, BW- und Nintendo-Promos) */
+let usdEur = null;
+function getUsdEur(){
+  if (!usdEur) usdEur = (async () => {
+    try { const d = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR').then(r => r.json()); if (d && d.rates && d.rates.EUR) return d.rates.EUR; } catch {}
+    try { const d = await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json').then(r => r.json()); if (d && d.usd && d.usd.eur) return d.usd.eur; } catch {}
+    return 0.92;
+  })();
+  return usdEur;
+}
+async function pwToTcp(x){
+  const pr = (x.tcgplayer && x.tcgplayer.prices) || [];
+  const ok = q => q && typeof (q.market_price || q.mid_price) === 'number' && (q.market_price || q.mid_price) > 0;
+  const base = pr.find(q => ok(q) && /normal/i.test(q.sub_type_name || '')) || pr.find(q => ok(q) && /^holofoil$/i.test(q.sub_type_name || '')) || pr.find(ok);
+  if (!base) return null;
+  const alt = pr.find(q => ok(q) && q !== base && /reverse|holo/i.test(q.sub_type_name || ''));
+  const fx = await getUsdEur(), e = v => (typeof v === 'number' && v > 0) ? Math.round(v * fx * 100) / 100 : null;
+  const cm = { updated: String(base.updated_at || '').slice(0, 10) || null, src: 'TCGplayer (USA, in Euro umgerechnet)', usd: true };
+  cm.trend = e(base.market_price || base.mid_price); cm.low = e(base.low_price);
+  const h = alt || base; cm['trend-holo'] = e(h.market_price || h.mid_price); cm['low-holo'] = e(h.low_price);
+  return { cardmarket: cm };
+}
 const pwCache = new Map();
 function pwPricing(c){
   if (!pwOn() || !c || !c.id) return Promise.resolve(null);
@@ -419,13 +441,20 @@ function pwPricing(c){
     const total = c.set && c.set.cardCount ? c.set.cardCount.official : null;
     const en = c._en || c.name, setName = c._enSet || (c.set && c.set.name) || '', setId = (c.set && c.set.id) || setOf(c.id);
     const qs = []; if (total && /^\d+$/.test(num)) qs.push(num + '/' + total); if (en) qs.push(en + ' ' + num);
+    let tbest = null, tbs = 0;
     for (const q of qs){
       const d = await pwFetch('/search?q=' + encodeURIComponent(q) + '&limit=50');
       let best = null, bs = 0;
       for (const x of (d.results || [])){
         const ci = x.card_info || {};
         /* PokéWallet schreibt die Nummer als „107/106“ oder „003/132“ */
-        if (!x.cardmarket || String(ci.card_number || '').split('/')[0].trim().replace(/^0+(?=\d)/, '').toUpperCase() !== num.toUpperCase()) continue;
+        if (String(ci.card_number || '').split('/')[0].trim().replace(/^0+(?=\d)/, '').toUpperCase() !== num.toUpperCase()) continue;
+        if (!x.cardmarket){
+          const nm0 = String(ci.clean_name || ci.name || '').replace(/\(.*?\)/g, ' ');
+          const sc0 = nameScore(en, nm0) + (setName && ci.set_name ? 0.5 * nameScore(setName, ci.set_name) : 0) - (/jumbo/i.test(ci.set_name || '') ? 0.6 : 0);
+          if (x.tcgplayer && sc0 > tbs){ tbs = sc0; tbest = x; }
+          continue;
+        }
         const nm = String(ci.clean_name || ci.name || '').replace(/\(.*?\)/g, ' ');
         const sc = nameScore(en, nm) + (setName && ci.set_name ? 0.5 * nameScore(setName, ci.set_name) : 0) + (ci.set_code && setId && ci.set_code.toLowerCase() === setId.toLowerCase() ? 0.8 : 0)
           + (setId && ci.set_name && String(ci.set_name).toLowerCase().startsWith(setId.toLowerCase() + ':') ? 0.8 : 0);
@@ -433,6 +462,7 @@ function pwPricing(c){
       }
       if (best && bs >= 0.8) return pwToCM(best);
     }
+    if (tbest && tbs >= 0.8) return pwToTcp(tbest);
     return null;
   })().catch(e => { pwCache.delete(c.id); pwLastError = e.message || String(e); return null; });
   pwCache.set(c.id, p);
@@ -550,7 +580,7 @@ function parseNumber(text){
   let num = fix(m[1]), total = fix(m[2]);
   if (!/\d/.test(num) || !/\d/.test(total)) return null;
   /* Regelzeichen (z. B. „G“) direkt vor der Nummer gehört nicht dazu, wenn die Gesamtzahl nur aus Ziffern besteht */
-  if (/^\d+$/.test(total) && /^[A-Z]+\d+$/.test(num)) num = num.replace(/^[A-Z]+/, '');
+  if (/^\d+$/.test(total) && /^[A-Z]\d+$/.test(num)) num = num.replace(/^[A-Z]/, ''); /* nur ein Buchstabe – „DP50“, „BW38“ (Promos) bleiben erhalten */
   return { num, total };
 }
 
@@ -1567,7 +1597,7 @@ function drawDetail(){
     (p ? '<div class="prices"><div class="main"><span>' + esc(label) + ' auf Cardmarket</span><strong>' + eur(main) + '</strong></div>' +
       '<div><span>Trend</span><strong>' + eur(p.trend) + '</strong></div><div><span>30-Tage-Ø</span><strong>' + eur(p.avg30) + '</strong></div>' +
       '<div><span>7-Tage-Ø</span><strong>' + eur(p.avg7) + '</strong></div><div><span>Ab</span><strong>' + eur(p.low) + '</strong></div></div>' +
-      '<p class="small">' + (upd ? 'Preisstand: ' + esc(upd) + '. ' : '') + (p.src ? 'Quelle: ' + esc(p.src) + ' (Cardmarket-Daten). ' : '') + (p.trendFixed ? 'Trendpreis war ein Ausreißer (' + eur(p.trendRaw) + '), daher 30-Tage-Schnitt verwendet. ' : '') + 'Cardmarket-Preise gelten für alle Sprachen zusammen – den Preis für deine Sprache zeigt der Link.</p>'
+      '<p class="small">' + (upd ? 'Preisstand: ' + esc(upd) + '. ' : '') + (p.src ? 'Quelle: ' + esc(p.src) + (/TCGplayer/.test(p.src) ? '. Für diese Karte gibt es keinen Cardmarket-Preis – der US-Preis ist nur ein Richtwert. ' : ' (Cardmarket-Daten). ') : '') + (p.trendFixed ? 'Trendpreis war ein Ausreißer (' + eur(p.trendRaw) + '), daher 30-Tage-Schnitt verwendet. ' : '') + 'Cardmarket-Preise gelten für alle Sprachen zusammen – den Preis für deine Sprache zeigt der Link.</p>'
       : '<p class="meta">Für diese Karte gibt es keinen Cardmarket-Preis in der Datenbank' + (isWest(lg) ? '' : ' (bei asiatischen Karten häufig)') + '. Schau über den Link direkt auf Cardmarket nach.</p>') +
     '<div class="qty"><span>Anzahl</span><button data-q="-1" aria-label="Weniger">−</button><output>' + qty + '</output><button data-q="1" aria-label="Mehr">+</button></div>' +
     '<div class="acts"><button class="pri" data-a="add">Zur Sammlung</button><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Bei Cardmarket ansehen</a>' +
@@ -1758,7 +1788,7 @@ $('btnRefresh').onclick = async () => {
   const keys = [...new Set(col.map(x => (isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id))];
   let done = 0, fail = 0; const cache = {};
   const q = keys.slice();
-  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { const c = await api('cards/' + encodeURIComponent(id), l); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
+  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { const c = await api('cards/' + encodeURIComponent(id), l); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (isAsia(l) && !hasCM(c)) await asiaFill([c], l); if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
   await Promise.all([run(), run(), run(), run()]);
   col.forEach(x => { const c = cache[(isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id]; if (c){ const p = cmPrices(c, x.variant); if (p){ x.prices = p; x.updated = Date.now(); } } });
   save(); renderCol(); btn.disabled = false;
