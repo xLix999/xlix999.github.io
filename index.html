@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 3.5 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 3.6 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -40,7 +40,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.5</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.6</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -289,7 +289,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 3.5</p>
+  <p class="small">Kartenscanner Version 3.6</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -328,8 +328,11 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .pfcard .seg button{min-height:36px;padding:0 12px;font-size:14px}
 .pfhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .pfhead h2{margin:0;font-size:18px}
-#pfChart svg{display:block;width:100%;height:auto;margin-top:8px}
+#pfChart{position:relative;touch-action:pan-y;margin-top:4px}
+#pfChart svg{display:block;width:100%;height:auto;overflow:visible;cursor:crosshair}
 #pfChart text{font:12px Outfit,system-ui,sans-serif;fill:var(--mute)}
+.pfdelta{margin-top:8px;font-size:18px;font-weight:700}
+.pftip{position:absolute;top:-6px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;pointer-events:none}
 .mv{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .mv li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px;border-radius:12px;border:1px solid var(--line);cursor:pointer;background:var(--bg)}
 .mv img{width:40px;aspect-ratio:63/88;object-fit:cover;border-radius:4px;background:var(--line);display:block}
@@ -376,6 +379,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <div class="pfhead"><h2 id="pfChartH">Wertverlauf</h2>
       <div class="seg" role="group" aria-label="Zeitraum"><button data-r="7" aria-pressed="false">7 T</button><button data-r="30" aria-pressed="false">30 T</button><button data-r="90" aria-pressed="false">90 T</button><button data-r="0" aria-pressed="false">Alles</button></div>
     </div>
+    <div id="pfDelta" class="pfdelta"></div>
     <div id="pfChart"></div>
     <p class="small" id="pfNote"></p>
   </section>
@@ -589,6 +593,30 @@ async function ptcgPricing(c){
       updated: d.cardmarket.updatedAt ? d.cardmarket.updatedAt.replace(/\//g, '-') : null, src: 'pokemontcg.io' } };
   } catch { return null; }
 }
+/* Fullarts/Secret Rares: TCGdex verknüpft sie teils mit dem Cardmarket-Produkt der normalen Karte gleichen Namens
+   (z. B. Glurak-EX 100/106 und 12/106 → gleiche Produkt-ID). Dann ist der Preis falsch – PokéWallet unterscheidet die Versionen */
+const setBriefCache = new Map();
+const setBrief = sid => { if (!setBriefCache.has(sid)) setBriefCache.set(sid, api('sets/' + encodeURIComponent(sid), 'en').catch(() => null)); return setBriefCache.get(sid); };
+const cardEnCache = new Map();
+const cardEn = id => { if (!cardEnCache.has(id)) cardEnCache.set(id, api('cards/' + encodeURIComponent(id), 'en').catch(() => null)); return cardEnCache.get(id); };
+async function cmAmbig(c){
+  const cm = c && c.pricing && c.pricing.cardmarket;
+  if (!cm || !cm.idProduct || cm.src) return false;
+  const sid = (c.set && c.set.id) || setOf(c.id), en = c._en || ((!c._lang || c._lang === 'en' || c._eqv) ? c.name : null);
+  if (!sid || !en) return false;
+  const st = await setBrief(sid); if (!st || !st.cards) return false;
+  const same = st.cards.filter(x => x.id !== c.id && norm(x.name) === norm(en));
+  for (const x of same){ const o = await cardEn(x.id); const ocm = o && o.pricing && o.pricing.cardmarket; if (ocm && ocm.idProduct === cm.idProduct) return true; }
+  return false;
+}
+async function fixAmbig(c){
+  try {
+    if (!hasCM(c) || !(await cmAmbig(c))) return c;
+    const pp = await pwPricing(c);
+    if (pp) c.pricing = pp; else c.pricing = { cardmarket: Object.assign({}, c.pricing.cardmarket, { unsure: true }) };
+  } catch {}
+  return c;
+}
 async function enrich(c, l){
   c._lang = c._lang || l;
   if (isWest(c._lang) && c._lang !== 'en' && (!c._en || !hasCM(c) || !c.image)){
@@ -599,6 +627,7 @@ async function enrich(c, l){
   }
   if (c._lang === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; }
   if (isAsia(c._lang) && (!safeImg(c.image) || !hasCM(c))) await asiaFill([c], c._lang);
+  await fixAmbig(c);
   if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(c._lang) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; }
   return c;
 }
@@ -618,6 +647,7 @@ function cmPrices(c, variant){
   const s = variant === 'holo' ? '-holo' : '';
   const g = k => { const v = cm[k + s]; return (typeof v === 'number' && v > 0) ? v : null; };
   const p = { trend: g('trend'), avg30: g('avg30'), avg7: g('avg7'), avg1: g('avg1'), low: g('low'), avg: g('avg'), updated: cm.updated || null, src: cm.src || null };
+  if (cm.unsure) p.unsure = true;
   /* Ausreißer: Weicht der Trendpreis extrem vom 30-Tage- bzw. Gesamtschnitt ab (z. B. 0,02 € statt 28 €), gilt der Durchschnitt */
   const ref = p.avg30 || p.avg || p.avg7;
   if (p.trend && ref && (p.trend < ref / 4 || p.trend > ref * 4)){ p.trendRaw = p.trend; p.trend = ref; p.trendFixed = true; }
@@ -1730,7 +1760,7 @@ function drawDetail(){
     (p ? '<div class="prices"><div class="main"><span>' + esc(label) + ' auf Cardmarket</span><strong>' + eur(main) + '</strong></div>' +
       '<div><span>Trend</span><strong>' + eur(p.trend) + '</strong></div><div><span>30-Tage-Ø</span><strong>' + eur(p.avg30) + '</strong></div>' +
       '<div><span>7-Tage-Ø</span><strong>' + eur(p.avg7) + '</strong></div><div><span>Ab</span><strong>' + eur(p.low) + '</strong></div></div>' +
-      '<p class="small">' + (upd ? 'Preisstand: ' + esc(upd) + '. ' : '') + (p.src ? 'Quelle: ' + esc(p.src) + (/TCGplayer/.test(p.src) ? '. Für diese Karte gibt es keinen Cardmarket-Preis – der US-Preis ist nur ein Richtwert. ' : ' (Cardmarket-Daten). ') : '') + (p.trendFixed ? 'Trendpreis war ein Ausreißer (' + eur(p.trendRaw) + '), daher 30-Tage-Schnitt verwendet. ' : '') + 'Cardmarket-Preise gelten für alle Sprachen zusammen – den Preis für deine Sprache zeigt der Link.</p>'
+      '<p class="small">' + (upd ? 'Preisstand: ' + esc(upd) + '. ' : '') + (p.src ? 'Quelle: ' + esc(p.src) + (/TCGplayer/.test(p.src) ? '. Für diese Karte gibt es keinen Cardmarket-Preis – der US-Preis ist nur ein Richtwert. ' : ' (Cardmarket-Daten). ') : '') + (p.trendFixed ? 'Trendpreis war ein Ausreißer (' + eur(p.trendRaw) + '), daher 30-Tage-Schnitt verwendet. ' : '') + (p.unsure ? 'Achtung: Dieser Preis gehört evtl. zur normalen Version der Karte (Fullart-Zuordnung unsicher) – mit PokéWallet-Schlüssel wird der richtige Preis gesucht. ' : '') + 'Cardmarket-Preise gelten für alle Sprachen zusammen – den Preis für deine Sprache zeigt der Link.</p>'
       : '<p class="meta">Für diese Karte gibt es keinen Cardmarket-Preis in der Datenbank' + (isWest(lg) ? '' : ' (bei asiatischen Karten häufig)') + '. Schau über den Link direkt auf Cardmarket nach.</p>') +
     '<div class="qty"><span>Anzahl</span><button data-q="-1" aria-label="Weniger">−</button><output>' + qty + '</output><button data-q="1" aria-label="Mehr">+</button></div>' +
     '<div class="acts"><button class="pri" data-a="add">Zur Sammlung</button><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Bei Cardmarket ansehen</a>' +
@@ -1922,7 +1952,7 @@ $('btnRefresh').onclick = async () => {
   const keys = [...new Set(col.map(x => (isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id))];
   let done = 0, fail = 0; const cache = {};
   const q = keys.slice();
-  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { let c = await api('cards/' + encodeURIComponent(id), l); if (!c && isAsia(l)) c = await api('cards/' + encodeURIComponent(id), 'en'); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (isAsia(l) && !hasCM(c)) await asiaFill([c], l); if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
+  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { let c = await api('cards/' + encodeURIComponent(id), l); if (!c && isAsia(l)) c = await api('cards/' + encodeURIComponent(id), 'en'); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (isAsia(l) && !hasCM(c)) await asiaFill([c], l); await fixAmbig(c); if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
   await Promise.all([run(), run(), run(), run()]);
   col.forEach(x => { const c = cache[(isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id]; if (c){ const p = cmPrices(c, x.variant); if (p){ x.prices = p; x.updated = Date.now(); } } });
   save(); renderCol(); btn.disabled = false;
@@ -1972,42 +2002,65 @@ const eurS = v => (v > 0.004 ? '+' : '') + eur(v);
 const pctS = v => (v > 0.04 ? '+' : '') + v.toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' %';
 /* Geschätzte Vergangenheit aus den Cardmarket-Durchschnitten (bis eigene Tageswerte gesammelt sind) */
 function estPoints(){
-  const now = Date.now(), pts = [[30, 'avg30', 15], [7, 'avg7', 4], [1, 'avg1', 1]];
+  const now = Date.now(), pts = [[30, 'avg30', 15], [7, 'avg7', 4]];
   const out = pts.map(([, f, back]) => [now - back * dayMs, col.reduce((a, x) => { const p = x.prices || {}; return a + ((p.trendFixed ? null : p[f]) ?? trendOf(x) ?? 0) * x.qty; }, 0)]);
   out.push([now, pfValue()]);
   return out;
 }
+function niceStep(range){ const r = range / 3, m = Math.pow(10, Math.floor(Math.log10(r))), f = r / m; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * m; }
+const eur0 = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
+let pfPts = null;
 function pfChart(){
   const now = Date.now(), from = pfRange ? now - pfRange * dayMs : -Infinity;
   const rec = Object.entries(hist).map(([k, v]) => [dayOf(k), v]).filter(([t]) => t >= from - dayMs / 2).sort((a, b) => a[0] - b[0]);
-  const est = rec.length < 3 ? estPoints().filter(([t]) => t >= from) : [];
-  const all = rec.concat(est);
-  if (!all.length) return { svg: '<p class="empty">Noch keine Werte – füge Karten hinzu.</p>', note: '' };
-  const W = 340, H = 170, L0 = 8, R0 = 8, T0 = 14, B0 = 22;
-  let t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]));
-  if (t1 - t0 < dayMs) t0 = t1 - dayMs;
-  let v0 = Math.min(...all.map(p => p[1])), v1 = Math.max(...all.map(p => p[1]));
-  const pad = Math.max((v1 - v0) * 0.15, v1 * 0.02, 1); v0 = Math.max(0, v0 - pad); v1 += pad;
+  const isEst = rec.length < 3;
+  const pts = isEst ? estPoints().filter(([t]) => t >= from) : rec;
+  if (pts.length && pts[pts.length - 1][0] < now - dayMs / 2) pts.push([now, pfValue()]);
+  if (!pts.length) return { svg: '<p class="empty">Noch keine Werte – füge Karten hinzu.</p>', note: '', head: '' };
+  const W = Math.max(280, Math.round($('pfChart').clientWidth || 340)), H = 210, L0 = 6, R0 = 58, T0 = 18, B0 = 26;
+  let t0 = pts[0][0], t1 = pts[pts.length - 1][0]; if (t1 - t0 < dayMs) t0 = t1 - dayMs;
+  let v0 = Math.min(...pts.map(p => p[1])), v1 = Math.max(...pts.map(p => p[1]));
+  if (v1 - v0 < v1 * 0.02) { v0 -= v1 * 0.01 + 1; v1 += v1 * 0.01 + 1; }
+  const st = niceStep(v1 - v0); v0 = Math.max(0, Math.floor(v0 / st) * st); v1 = Math.ceil(v1 / st) * st;
   const X = t => L0 + (t - t0) / (t1 - t0) * (W - L0 - R0), Y = v => T0 + (1 - (v - v0) / (v1 - v0)) * (H - T0 - B0);
-  const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+  const P = pts.map(p => [X(p[0]), Y(p[1])]);
+  /* weiche Kurve (monoton, ohne Überschwinger) */
+  let d = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1);
+  for (let i = 1; i < P.length; i++){ const [x0, y0] = P[i - 1], [x1, y1] = P[i], cx = (x1 - x0) / 2; d += ' C' + (x0 + cx).toFixed(1) + ' ' + y0.toFixed(1) + ' ' + (x1 - cx).toFixed(1) + ' ' + y1.toFixed(1) + ' ' + x1.toFixed(1) + ' ' + y1.toFixed(1); }
+  const base = H - B0, area = d + ' L' + P[P.length - 1][0].toFixed(1) + ' ' + base + ' L' + P[0][0].toFixed(1) + ' ' + base + ' Z';
+  const up = pts[pts.length - 1][1] >= pts[0][1], col1 = up ? '#1f9d55' : '#c62828';
+  let g = '<defs><linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col1 + '" stop-opacity=".28"/><stop offset="1" stop-color="' + col1 + '" stop-opacity="0"/></linearGradient></defs>';
+  for (let v = v0; v <= v1 + st / 2; v += st){ const y = Y(v).toFixed(1); g += '<line x1="' + L0 + '" x2="' + (W - R0 + 6) + '" y1="' + y + '" y2="' + y + '" stroke="#dfe7f1" stroke-width="1"/><text x="' + (W - 4) + '" y="' + (+y + 4) + '" text-anchor="end">' + esc(eur0(v)) + '</text>'; }
   const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-  let g = '';
-  [0.25, 0.5, 0.75].forEach(f => { const y = T0 + f * (H - T0 - B0); g += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)" stroke-width="1"/>'; });
-  g += '<text x="' + L0 + '" y="11">' + esc(eur(v1)) + '</text><text x="' + L0 + '" y="' + (H - B0 - 3) + '">' + esc(eur(v0)) + '</text>';
-  g += '<text x="' + L0 + '" y="' + (H - 6) + '">' + fmtD(t0) + '</text><text x="' + (W - R0) + '" y="' + (H - 6) + '" text-anchor="end">heute</text>';
-  if (est.length > 1) g += '<path d="' + path(est) + '" fill="none" stroke="#2a75bb" stroke-width="2.5" stroke-dasharray="5 5" stroke-linecap="round"/>';
-  if (rec.length > 1){
-    const area = path(rec) + ' L' + X(rec[rec.length - 1][0]).toFixed(1) + ' ' + (H - B0) + ' L' + X(rec[0][0]).toFixed(1) + ' ' + (H - B0) + ' Z';
-    g += '<path d="' + area + '" fill="#2a75bb" fill-opacity=".12"/><path d="' + path(rec) + '" fill="none" stroke="#2a75bb" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>';
-  }
-  const last = all.reduce((a, p) => p[0] >= a[0] ? p : a);
-  g += '<circle cx="' + X(last[0]).toFixed(1) + '" cy="' + Y(last[1]).toFixed(1) + '" r="5" fill="#ffcb05" stroke="#2a75bb" stroke-width="2"/>';
-  const desc = 'Wertverlauf ' + (pfRange ? 'der letzten ' + pfRange + ' Tage' : 'gesamt') + ': von ' + eur(all[0][1]) + ' auf ' + eur(last[1]) + '.';
-  const note = rec.length < 3
-    ? 'Gestrichelt: geschätzt aus den Cardmarket-Durchschnittspreisen deiner heutigen Karten. Ab jetzt speichert die App jeden Tag deinen Gesamtwert' + (fbUser ? ' im Konto' : '') + ' – daraus wird die durchgezogene Linie.'
-    : rec.length + ' gespeicherte Tageswerte im Zeitraum' + (fbUser ? ' (im Konto)' : '') + ' – ein Wert pro Tag, an dem du die App öffnest.';
-  return { svg: '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(desc) + '">' + g + '</svg>', note };
+  const nT = Math.min(4, Math.max(2, Math.round((t1 - t0) / dayMs) + 1));
+  for (let i = 0; i < nT; i++){ const t = t0 + (t1 - t0) * i / (nT - 1); g += '<text x="' + X(t).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + (i === 0 ? 'start' : i === nT - 1 ? 'end' : 'middle') + '">' + (i === nT - 1 ? 'heute' : fmtD(t)) + '</text>'; }
+  g += '<path d="' + area + '" fill="url(#pfg)"/><path d="' + d + '" fill="none" stroke="' + col1 + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"' + (isEst ? ' stroke-opacity=".75"' : '') + '/>';
+  const L = P[P.length - 1];
+  g += '<circle cx="' + L[0].toFixed(1) + '" cy="' + L[1].toFixed(1) + '" r="6" fill="#fff" stroke="' + col1 + '" stroke-width="3"/>';
+  g += '<g id="pfTip" visibility="hidden"><line id="pfTipL" y1="' + T0 + '" y2="' + base + '" stroke="#5b6b7d" stroke-width="1" stroke-dasharray="3 3"/><circle id="pfTipC" r="5" fill="' + col1 + '" stroke="#fff" stroke-width="2"/></g>';
+  pfPts = { pts, P, W, H, est: isEst };
+  const diff = pts[pts.length - 1][1] - pts[0][1], pct = pts[0][1] ? diff / pts[0][1] * 100 : 0;
+  const head = '<span class="' + sgn(diff) + '">' + esc(eurS(diff)) + ' (' + esc(pctS(pct)) + ')</span> <span class="small" style="margin:0">' + (pfRange ? 'in ' + pfRange + ' Tagen' : 'seit ' + fmtD(pts[0][0])) + (isEst ? ' · geschätzt' : '') + '</span>';
+  const desc = 'Wertverlauf: von ' + eur(pts[0][1]) + ' auf ' + eur(pts[pts.length - 1][1]) + '.';
+  const note = isEst
+    ? 'Geschätzt aus den Cardmarket-Durchschnitten (30 Tage, 7 Tage) deiner heutigen Karten. Ab jetzt speichert die App jeden Tag deinen Gesamtwert' + (fbUser ? ' im Konto' : '') + ' – daraus wird nach und nach dein echter Verlauf.'
+    : rec.length + ' gespeicherte Tageswerte im Zeitraum' + (fbUser ? ' (im Konto)' : '') + '. Tippe in den Chart für einzelne Tage.';
+  return { svg: '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(desc) + '">' + g + '</svg><div id="pfTipT" class="pftip" hidden></div>', note, head };
 }
+function pfTipAt(clientX){
+  const svg = $('pfChart').querySelector('svg'); if (!svg || !pfPts) return;
+  const r = svg.getBoundingClientRect(), x = (clientX - r.left) * pfPts.W / r.width;
+  let i = 0; pfPts.P.forEach((p, k) => { if (Math.abs(p[0] - x) < Math.abs(pfPts.P[i][0] - x)) i = k; });
+  const [px, py] = pfPts.P[i], [t, v] = pfPts.pts[i];
+  $('pfTip').setAttribute('visibility', 'visible'); $('pfTipL').setAttribute('x1', px); $('pfTipL').setAttribute('x2', px); $('pfTipC').setAttribute('cx', px); $('pfTipC').setAttribute('cy', py);
+  const tip = $('pfTipT'); tip.hidden = false;
+  tip.textContent = (pfPts.est && i < pfPts.pts.length - 1 ? '≈ ' : '') + new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' · ' + eur(v);
+  const left = px * r.width / pfPts.W; tip.style.left = Math.min(Math.max(left, 70), r.width - 70) + 'px';
+}
+$('pfChart').addEventListener('pointermove', e => pfTipAt(e.clientX));
+$('pfChart').addEventListener('pointerdown', e => pfTipAt(e.clientX));
+$('pfChart').addEventListener('pointerleave', () => { const t = $('pfTip'); if (t) t.setAttribute('visibility', 'hidden'); const tt = $('pfTipT'); if (tt) tt.hidden = true; });
+window.addEventListener('resize', () => { if (!$('viewPf').hidden) renderPf(); });
 function mvRow(m){
   const x = m.x, c = sgn(m.d);
   return '<li data-u="' + esc(x.uid) + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/low.webp') + '">' : '<img alt="">') +
@@ -2019,7 +2072,7 @@ function renderPf(){
   [[7, 'pf7'], [30, 'pf30']].forEach(([d, id]) => { const c = pfChange(d); $(id).textContent = c ? eurS(c.d) : '–'; $(id).className = c ? sgn(c.d) : ''; $(id + 'p').textContent = c ? pctS(c.pct) : ''; $(id + 'p').className = c ? sgn(c.d) : ''; });
   document.querySelectorAll('#viewPf [data-r]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.r === pfRange));
   document.querySelectorAll('#viewPf [data-m]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === pfMov));
-  const ch = pfChart(); $('pfChart').innerHTML = ch.svg; $('pfNote').textContent = ch.note;
+  const ch = pfChart(); $('pfChart').innerHTML = ch.svg; $('pfNote').textContent = ch.note; $('pfDelta').innerHTML = ch.head || '';
   const rows = col.map(x => moveOf(x, pfMov)).filter(Boolean);
   const top = rows.filter(r => r.d > 0.004).sort((a, b) => b.d - a.d).slice(0, 5);
   const flop = rows.filter(r => r.d < -0.004).sort((a, b) => a.d - b.d).slice(0, 5);
@@ -2034,11 +2087,12 @@ $('viewPf').addEventListener('click', e => {
 $('pfRefresh').onclick = () => { show('col'); $('btnRefresh').click(); };
 
 /* ---------- Checkliste: Sammelziel pro Ära, z. B. alle EX-, Mega- und BREAK-Karten der XY-Ära ---------- */
-const GOAL_TYPES = [['EX', 'EX', /(^|[ -])EX$/], ['MEGA', 'Mega', /^(M|Mega)[ -]/], ['BREAK', 'BREAK', / BREAK$/], ['GX', 'GX', /[ -]GX$/], ['V', 'V', / V$/], ['VMAX', 'VMAX', / VMAX$/], ['VSTAR', 'VSTAR', / VSTAR$/],
+const GOAL_TYPES = [['EX', 'EX', /(^|[ -])EX$/], ['MEGA', 'Mega', /^(M|Mega)[ -].*\b(EX|ex|GX)$/], ['BREAK', 'BREAK', / BREAK$/], ['GX', 'GX', /[ -]GX$/], ['V', 'V', / V$/], ['VMAX', 'VMAX', / VMAX$/], ['VSTAR', 'VSTAR', / VSTAR$/],
   ['ex', 'ex', / ex$/], ['LVX', 'LV.X', /LV\.X$/], ['STAR', 'Star / Prisma', /(★|☆|◇|δ)$|Star$/], ['RAD', 'Radiant', /^Radiant /], ['ALL', 'Alle Karten', /./]];
 let goal = Object.assign({ series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '' }, store.get('pkm-goal', {}));
 let gCards = null, gShow = 'miss', gLimit = 240, gLast = null, gBusy = false, gSeriesSets = {};
-const pcache = store.get('pkm-pcache', {});
+try { localStorage.removeItem('pkm-pcache'); } catch {}
+const pcache = store.get('pkm-pcache2', {});
 const PDAY = 864e5;
 function goalSave(){ store.set('pkm-goal', goal); try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('goal').set(goal); } catch {} }
 async function goalFromAccount(){ try { const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('goal').get(); if (d.exists){ goal = Object.assign(goal, d.data()); store.set('pkm-goal', goal); if (!$('viewGoal').hidden) setupGoal(); } } catch {} }
@@ -2091,16 +2145,22 @@ async function loadGoal(){
     gCards = list; renderGoal();
     /* Preise: aus dem Zwischenspeicher (1 Tag), sonst von TCGdex; was dort fehlt, portionsweise über PokéWallet (Zwischenspeicher 7 Tage) */
     const now = Date.now(), need = [];
-    list.forEach(g => { const pc = pcache[g.id]; if (pc && now - pc[1] < (pc[2] === 'pw' ? 7 : 1) * PDAY){ g.price = pc[0]; g.src = pc[2]; } else need.push(g); });
+    list.forEach(g => { const pc = pcache[g.id]; if (pc && now - pc[1] < (pc[2] === 'pw' ? 7 : 1) * PDAY){ g.price = pc[0]; g.src = pc[2]; g.pid = pc[3] || null; } else need.push(g); });
     let done = 0; const full = {};
     await mapLimit(need, 10, async g => {
-      try { const c = await api('cards/' + encodeURIComponent(g.id), 'en'); if (c){ full[g.id] = c; const pr = priceOfCard(c); if (pr != null){ g.price = pr; g.src = 'cm'; pcache[g.id] = [pr, now, 'cm']; } if (!g.img && safeImg(c.image)) g.img = c.image; } } catch {}
+      try { const c = await api('cards/' + encodeURIComponent(g.id), 'en'); if (c){ full[g.id] = c; g.pid = (c.pricing && c.pricing.cardmarket && c.pricing.cardmarket.idProduct) || null; const pr = priceOfCard(c); if (pr != null){ g.price = pr; g.src = 'cm'; pcache[g.id] = [pr, now, 'cm', g.pid]; } if (!g.img && safeImg(c.image)) g.img = c.image; } } catch {}
       if (++done % 20 === 0 || done === need.length){ $('gMsg').textContent = 'Lade Preise … ' + done + '/' + need.length; renderGoal(); }
     });
-    store.set('pkm-pcache', pcache); renderGoal();
+    /* Gleiche Cardmarket-Produkt-ID bei mehreren Karten eines Sets (Fullart/Normal): Preis unsicher → PokéWallet fragen */
+    const byProd = {};
+    list.forEach(g => { if (g.pid){ const k = g.setId + '|' + g.pid; (byProd[k] = byProd[k] || []).push(g.id); } });
+    const amb = new Set(Object.values(byProd).filter(a => a.length > 1).flat());
+    list.forEach(g => { if (amb.has(g.id)){ const pc = pcache[g.id]; if (pc && pc[2] === 'pw' && now - pc[1] < 7 * PDAY){ g.price = pc[0]; g.src = 'pw'; } else { g.price = null; g.src = 'amb'; delete pcache[g.id]; } } });
+    store.set('pkm-pcache2', pcache); renderGoal();
     const noP = list.filter(g => g.price == null && (!pcache[g.id] || pcache[g.id][2] !== 'none' || now - pcache[g.id][1] > 7 * PDAY));
     if (noP.length && pwOn()){
-      const batch = noP.slice(0, 30); let k = 0;
+      noP.sort((a, b) => (b.src === 'amb') - (a.src === 'amb'));
+      const batch = noP.slice(0, 40); let k = 0;
       for (const g of batch){
         $('gMsg').textContent = 'Hole fehlende Preise über PokéWallet … ' + (++k) + '/' + batch.length + (noP.length > batch.length ? ' (Rest beim nächsten Laden – Abfragelimit)' : '');
         let c = full[g.id]; if (!c){ try { c = await api('cards/' + encodeURIComponent(g.id), 'en'); } catch {} }
@@ -2111,10 +2171,11 @@ async function loadGoal(){
         if (pr != null){ g.price = pr; g.src = 'pw'; pcache[g.id] = [pr, Date.now(), 'pw']; } else pcache[g.id] = [null, Date.now(), 'none'];
         if (pwLastError && /Limit/.test(pwLastError)) break;
       }
-      store.set('pkm-pcache', pcache);
+      store.set('pkm-pcache2', pcache);
     }
     const miss = list.filter(g => g.price == null).length;
-    $('gMsg').textContent = miss ? miss + (miss === 1 ? ' Karte' : ' Karten') + ' ohne Preis – sie stehen am Ende.' + (pwOn() ? '' : ' Mit einem PokéWallet-Schlüssel (Scannen → Einstellungen) findet die App mehr Preise.') : '';
+    const ambLeft = list.filter(g => g.src === 'amb' && g.price == null).length;
+    $('gMsg').textContent = (miss ? miss + (miss === 1 ? ' Karte' : ' Karten') + ' ohne Preis – sie stehen am Ende.' : '') + (ambLeft ? ' Bei ' + ambLeft + ' Fullarts/Secret Rares wird der Preis noch geprüft (PokéWallet, max. 100 Abfragen pro Stunde – später einfach nochmal „Checkliste laden“).' : '') + (miss && !pwOn() ? ' Mit einem PokéWallet-Schlüssel (Scannen → Einstellungen) findet die App mehr Preise.' : '');
     renderGoal();
   } catch (e) { $('gMsg').textContent = e.message || String(e); $('gSetup').open = true; }
   finally { gBusy = false; }
@@ -2141,7 +2202,7 @@ function renderGoal(){
     const q = owned(c);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
       (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') +
-      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small><span class="pr">' + (c.price != null ? eur(c.price) : '<small>kein Preis</small>') + '</span></button>';
+      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small><span class="pr">' + (c.price != null ? eur(c.price) : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
 }
