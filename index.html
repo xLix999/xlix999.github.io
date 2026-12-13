@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 2.5 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 2.7 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.5</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v2.7</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -117,6 +117,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <input type="file" id="photo" accept="image/*" capture="environment" hidden>
   </div>
   <p class="status" id="status" aria-live="polite"></p>
+  <p class="small" id="modeLine"></p>
   <details class="ai" id="aiBox">
     <summary>KI-Erkennung (Claude): <span id="aiState" class="aistate">aus</span></summary>
     <p>Mit KI liest Claude das Foto der Karte – Name, Nummer, Sprache und Reverse-Holo – deutlich zuverlässiger als die einfache Texterkennung. Den Preis holt die Seite danach wie gewohnt aus den Cardmarket-Daten.</p>
@@ -131,6 +132,15 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </select>
     <div class="acts"><button class="pri" id="aiSave">Speichern &amp; testen</button><button id="aiDel" hidden>Schlüssel löschen</button></div>
     <p class="small" id="aiMsg" aria-live="polite"></p>
+  </details>
+  <details class="ai" id="pwBox">
+    <summary>Zweite Preisquelle (PokéWallet): <span id="pwState" class="aistate">aus</span></summary>
+    <p>Hat die Hauptdatenbank für eine Karte keinen Cardmarket-Preis (z. B. manche alten Karten oder Mega-EX), fragt die Seite automatisch bei PokéWallet nach. Kostenlos bis 1.000 Abfragen am Tag – es wird nur bei fehlenden Preisen gefragt.</p>
+    <p>Kostenlosen Schlüssel auf <a href="https://pokewallet.io" target="_blank" rel="noopener">pokewallet.io</a> erstellen („Get a free API key“). Bist du angemeldet, wird er auch in deinem Konto gespeichert.</p>
+    <label for="pwKey">PokéWallet-Schlüssel</label>
+    <input id="pwKey" type="password" autocomplete="off" placeholder="pk_live_…">
+    <div class="acts"><button class="pri" id="pwSave">Speichern &amp; testen</button><button id="pwDel" hidden>Schlüssel löschen</button></div>
+    <p class="small" id="pwMsg" aria-live="polite"></p>
   </details>
   <form class="manual" id="manual">
     <input id="q" placeholder="Name oder Nummer, z. B. Glurak 4/102" autocomplete="off" enterkeyhint="search">
@@ -261,7 +271,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 2.5</p>
+  <p class="small">Kartenscanner Version 2.7</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -329,17 +339,85 @@ function getSets(l){
   if (!setsCache[l]) setsCache[l] = api('sets', l).then(s => Array.isArray(s) ? s.filter(x => !isPocketSet(x.id)) : []).catch(e => { delete setsCache[l]; throw e; });
   return setsCache[l];
 }
-const hasCM = c => !!(c && c.pricing && c.pricing.cardmarket);
+const hasCM = c => !!(c && c.pricing && c.pricing.cardmarket && (cmPrices(c, 'normal') || cmPrices(c, 'holo')));
 /* Ergänzt Preis (aus dem englischen Datensatz) und englischen Namen für den Cardmarket-Link */
+/* Zweite Preisquelle: PokéWallet (eigener kostenloser Schlüssel, 1.000 Abfragen/Tag) – nur wenn TCGdex keinen Preis hat */
+let pw = store.get('pkm-pw', { key: '' });
+const pwOn = () => !!(pw && pw.key);
+let pwLastError = '';
+async function pwFetch(path){
+  const r = await fetch('https://api.pokewallet.io' + path, { headers: { 'X-API-Key': pw.key } });
+  if (r.status === 401) throw Object.assign(new Error('PokéWallet-Schlüssel ungültig'), { status: 401 });
+  if (r.status === 429) throw Object.assign(new Error('PokéWallet: Abfragelimit erreicht – später erneut'), { status: 429 });
+  if (!r.ok) throw new Error('PokéWallet HTTP ' + r.status);
+  return r.json();
+}
+function pwToCM(x){
+  const pr = (x.cardmarket && x.cardmarket.prices) || [], by = t => pr.find(q => q.variant_type === t);
+  const ok = q => q && [q.trend, q.avg30, q.avg, q.low].some(v => typeof v === 'number' && v > 0);
+  const base = ok(by('normal')) ? by('normal') : ok(by('holo')) ? by('holo') : pr.find(ok);
+  if (!base) return null;
+  const alt = base === by('normal') ? (ok(by('reverse')) ? by('reverse') : ok(by('holo')) ? by('holo') : null) : (ok(by('reverse')) ? by('reverse') : null);
+  const cm = { updated: String(base.updated_at || '').slice(0, 10) || null, src: 'PokéWallet' };
+  const put = (q, sfx) => { cm['trend' + sfx] = q.trend; cm['avg30' + sfx] = q.avg30; cm['avg7' + sfx] = q.avg7; cm['avg1' + sfx] = q.avg1; cm['low' + sfx] = q.low; cm['avg' + sfx] = q.avg; };
+  put(base, ''); if (alt) put(alt, '-holo');
+  return { cardmarket: cm };
+}
+const pwCache = new Map();
+function pwPricing(c){
+  if (!pwOn() || !c || !c.id) return Promise.resolve(null);
+  if (pwCache.has(c.id)) return pwCache.get(c.id);
+  const p = (async () => {
+    const num = String(c.localId || '').replace(/^0+(?=\d)/, '');
+    const total = c.set && c.set.cardCount ? c.set.cardCount.official : null;
+    const en = c._en || c.name, setName = c._enSet || (c.set && c.set.name) || '', setId = (c.set && c.set.id) || setOf(c.id);
+    const qs = []; if (total && /^\d+$/.test(num)) qs.push(num + '/' + total); if (en) qs.push(en + ' ' + num);
+    for (const q of qs){
+      const d = await pwFetch('/search?q=' + encodeURIComponent(q) + '&limit=50');
+      let best = null, bs = 0;
+      for (const x of (d.results || [])){
+        const ci = x.card_info || {};
+        if (!x.cardmarket || String(ci.card_number || '').replace(/^0+(?=\d)/, '') !== num) continue;
+        const nm = String(ci.clean_name || ci.name || '').replace(/\(.*?\)/g, ' ');
+        const sc = nameScore(en, nm) + (setName && ci.set_name ? 0.5 * nameScore(setName, ci.set_name) : 0) + (ci.set_code && setId && ci.set_code.toLowerCase() === setId.toLowerCase() ? 0.8 : 0);
+        if (sc > bs && pwToCM(x)){ bs = sc; best = x; }
+      }
+      if (best && bs >= 0.8) return pwToCM(best);
+    }
+    return null;
+  })().catch(e => { pwCache.delete(c.id); pwLastError = e.message || String(e); return null; });
+  pwCache.set(c.id, p);
+  return p;
+}
+/* Zweite Preisquelle für Karten ohne Cardmarket-Preis bei TCGdex (v. a. alte Sets wie Gym): pokemontcg.io, gleiche Cardmarket-Daten */
+function ptcgId(id){
+  const i = String(id).lastIndexOf('-'); if (i < 0) return null;
+  let set = String(id).slice(0, i), num = String(id).slice(i + 1);
+  set = set.replace(/^(sv|swsh|sm|xy|bw|me)0*(\d+)\.5$/, '$1$2pt5').replace(/^(sv|me)0+(\d)/, '$1$2');
+  num = num.replace(/^0+(?=\d)/, '');
+  return set + '-' + num;
+}
+async function ptcgPricing(c){
+  const pid = ptcgId(c.id); if (!pid) return null;
+  try {
+    const r = await fetch('https://api.pokemontcg.io/v2/cards/' + encodeURIComponent(pid)); if (!r.ok) return null;
+    const d = (await r.json()).data, pr = d && d.cardmarket && d.cardmarket.prices; if (!pr) return null;
+    if (d.name && c._en && nameScore(d.name, c._en) < 0.6) return null; /* andere Karte unter gleicher Nummer */
+    return { cardmarket: { trend: pr.trendPrice, avg30: pr.avg30, avg7: pr.avg7, avg1: pr.avg1, low: pr.lowPrice, avg: pr.averageSellPrice,
+      'trend-holo': pr.reverseHoloTrend, 'avg30-holo': pr.reverseHoloAvg30, 'avg7-holo': pr.reverseHoloAvg7, 'low-holo': pr.reverseHoloLow, 'avg-holo': pr.reverseHoloSell,
+      updated: d.cardmarket.updatedAt ? d.cardmarket.updatedAt.replace(/\//g, '-') : null, src: 'pokemontcg.io' } };
+  } catch { return null; }
+}
 async function enrich(c, l){
   c._lang = c._lang || l;
   if (isWest(c._lang) && c._lang !== 'en' && (!c._en || !hasCM(c) || !c.image)){
     try {
       const e = await api('cards/' + encodeURIComponent(c.id), 'en');
-      if (e){ c._en = e.name; if (!hasCM(c) && e.pricing) c.pricing = e.pricing; if (!c.image && e.image) c.image = e.image; }
+      if (e){ c._en = e.name; c._enSet = e.set && e.set.name; if (!hasCM(c) && e.pricing) c.pricing = e.pricing; if (!c.image && e.image) c.image = e.image; }
     } catch {}
   }
-  if (c._lang === 'en') c._en = c.name;
+  if (c._lang === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; }
+  if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(c._lang) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; }
   return c;
 }
 async function getCard(id, l){
@@ -354,7 +432,12 @@ function cmPrices(c, variant){
   if (!cm) return null;
   const s = variant === 'holo' ? '-holo' : '';
   const g = k => { const v = cm[k + s]; return (typeof v === 'number' && v > 0) ? v : null; };
-  return { trend: g('trend'), avg30: g('avg30'), avg7: g('avg7'), avg1: g('avg1'), low: g('low'), avg: g('avg'), updated: cm.updated || null };
+  const p = { trend: g('trend'), avg30: g('avg30'), avg7: g('avg7'), avg1: g('avg1'), low: g('low'), avg: g('avg'), updated: cm.updated || null, src: cm.src || null };
+  /* Ausreißer: Weicht der Trendpreis extrem vom 30-Tage- bzw. Gesamtschnitt ab (z. B. 0,02 € statt 28 €), gilt der Durchschnitt */
+  const ref = p.avg30 || p.avg || p.avg7;
+  if (p.trend && ref && (p.trend < ref / 4 || p.trend > ref * 4)){ p.trendRaw = p.trend; p.trend = ref; p.trendFixed = true; }
+  if (!p.trend && !p.avg30 && !p.avg && !p.low) return null;
+  return p;
 }
 function hasHolo(c){ const cm = c && c.pricing && c.pricing.cardmarket; return !!(cm && (cm['trend-holo'] || cm['avg30-holo'] || cm['low-holo'])); }
 
@@ -753,6 +836,7 @@ let ai = store.get('pkm-ai', { key: '', model: 'auto' });
 const AI_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
 function aiOn(){ return !!(ai && ai.key); }
 function aiUi(){
+  $('modeLine').textContent = aiOn() ? 'Erkennung: KI (Claude) aktiv' : 'Erkennung: einfache Texterkennung – für asiatische Karten und schwierige Fälle die KI-Erkennung aktivieren (unten)';
   $('aiState').textContent = aiOn() ? 'aktiv' : 'aus';
   $('aiState').className = 'aistate' + (aiOn() ? ' on' : '');
   $('aiModel').value = ai.model || 'auto';
@@ -786,13 +870,16 @@ async function aiRead(src, model){
   const txt = await claude(model, [
     { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegB64(src) } },
     { type: 'text', text: AI_PROMPT }
-  ], 400);
-  const m = txt.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error('KI-Antwort unlesbar');
-  return JSON.parse(m[0]);
+  ], 2000);
+  let m = txt.match(/\{[\s\S]*\}/), j = m ? m[0] : null;
+  if (!j){ const k = txt.indexOf('{'); if (k >= 0) j = txt.slice(k).replace(/,?\s*"[^"]*"?\s*:?\s*"?[^"{}]*$/, '') + '}'; }
+  if (!j) throw new Error('KI-Antwort unlesbar');
+  try { return JSON.parse(j); } catch { throw new Error('KI-Antwort unlesbar'); }
 }
+const LANG_NAMES = { english: 'en', englisch: 'en', german: 'de', deutsch: 'de', french: 'fr', 'français': 'fr', francais: 'fr', italian: 'it', spanish: 'es', portuguese: 'pt', dutch: 'nl', polish: 'pl', russian: 'ru', japanese: 'ja', korean: 'ko', 'chinese (traditional)': 'zh-tw', 'traditional chinese': 'zh-tw', 'chinese (simplified)': 'zh-cn', 'simplified chinese': 'zh-cn', chinese: 'zh-tw', thai: 'th', indonesian: 'id' };
+const langCode = v => { const k = String(v || '').trim().toLowerCase(); return L[k] ? k : (LANG_NAMES[k] || null); };
 async function aiMatch(r, say){
-  const lang = L[r.language] ? r.language : (ASIAN_RE.test(r.name || '') ? 'ja' : 'en');
+  const lang = langCode(r.language) || (ASIAN_RE.test(r.name || '') ? 'ja' : 'en');
   const num = String(r.number || '').replace(/\s/g, '').toUpperCase(), total = String(r.total || '').replace(/\s/g, '').toUpperCase();
   const score = (c, l) => nameScore(c.name, l === lang ? r.name : (r.name_en || r.name)) + (r.set_name && c.set ? 0.3 * nameScore(c.set.name, r.set_name) : 0);
   let cands = [];
@@ -831,10 +918,17 @@ async function aiAnalyze(src, say){
   for (const m of order){
     say('KI liest die Karte' + (m === 'sonnet' && order.length > 1 ? ' (genauer) …' : ' …'));
     const r = await aiRead(src, AI_MODELS[m]);
-    if (r.is_card === false) return { type: 'empty' };
+    if (r.is_card === false) return { type: 'fail', msg: 'KI: keine Karte erkannt – nochmal fotografieren' };
     let res = await aiMatch(r, say);
-    if (res && res.type === 'cands' && res.list.length > 1){ const v = await visualPick(res.list, src, r.name || r.name_en, say); if (v.type === 'card'){ v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; return v; } res = v; }
-    if (res && res.type === 'card') return res;
+    if (res && res.type === 'cands' && res.list.length > 1){ const v = await visualPick(res.list, src, r.name || r.name_en, say); if (v.type === 'card'){ v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; res = v; } else res = v; }
+    if (res && res.type === 'card'){
+      /* Sprache am gedruckten Namen gegenprüfen (westliche Karten) */
+      const c = res.card;
+      if (r.name && isWest(c._lang || 'en') && nameScore(c.name, r.name) < 0.75){
+        try { const en = c._lang === 'en' ? c : await api('cards/' + encodeURIComponent(c.id), 'en'); if (en){ const b = await detectLang([en], r.name, say); if (b.card && b.score >= 0.75){ b.card.image = b.card.image || c.image; res.card = b.card; } } } catch {}
+      }
+      return res;
+    }
     last = res || last;
   }
   return last || { type: 'fail', msg: 'KI hat die Karte nicht in der Datenbank gefunden' };
@@ -868,6 +962,33 @@ async function aiFromAccount(){
     else if (aiOn() && !(v && v.key)) aiToAccount();
   } catch {}
 }
+function pwUi(){
+  $('pwState').textContent = pwOn() ? 'aktiv' : 'aus'; $('pwState').className = 'aistate' + (pwOn() ? ' on' : '');
+  $('pwKey').value = ''; $('pwKey').placeholder = pwOn() ? 'Gespeichert: …' + pw.key.slice(-4) : 'pk_live_…';
+  $('pwDel').hidden = !pwOn();
+}
+function pwToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('pokewallet').set({ key: pw.key || '' }); } catch {} }
+async function pwFromAccount(){
+  try {
+    const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('pokewallet').get();
+    const v = d.exists ? d.data() : null;
+    if (v && v.key && !pwOn()){ pw = { key: v.key }; store.set('pkm-pw', pw); pwUi(); }
+    else if (pwOn() && !(v && v.key)) pwToAccount();
+  } catch {}
+}
+$('pwSave').onclick = async () => {
+  const k = $('pwKey').value.trim();
+  if (k){ if (!/^pk_/.test(k)){ $('pwMsg').textContent = 'Das sieht nicht nach einem PokéWallet-Schlüssel aus (beginnt mit pk_).'; return; } pw = { key: k }; }
+  if (!pwOn()){ $('pwMsg').textContent = 'Bitte zuerst einen Schlüssel eintragen.'; return; }
+  $('pwMsg').textContent = 'Prüfe Schlüssel …';
+  try {
+    const d = await pwFetch('/search?q=' + encodeURIComponent('M Charizard EX 13') + '&limit=5');
+    store.set('pkm-pw', pw); pwUi(); pwToAccount(); pwCache.clear();
+    $('pwMsg').textContent = '✓ Schlüssel funktioniert (' + ((d.results || []).length) + ' Testtreffer). Fehlende Preise werden jetzt bei PokéWallet nachgeschlagen.' + (fbUser ? ' Auch im Konto gespeichert.' : '');
+  } catch (e) { $('pwMsg').textContent = 'Fehler: ' + (e.message || e); if (e.status === 401){ pw = { key: '' }; } }
+};
+$('pwDel').onclick = () => { pw = { key: '' }; store.set('pkm-pw', pw); pwUi(); pwToAccount(); $('pwMsg').textContent = 'Schlüssel gelöscht.'; };
+pwUi();
 $('aiDel').onclick = () => { ai = { key: '', model: ai.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); aiToAccount(); $('aiMsg').textContent = 'Schlüssel gelöscht – es wird wieder die einfache Texterkennung genutzt.'; };
 aiUi();
 
@@ -898,7 +1019,7 @@ async function pump(){
 async function analyze(src, say){
   if (aiOn()){
     try { return await aiAnalyze(src, say); }
-    catch (e) { if (e.status === 401 || e.status === 400 || /Guthaben/.test(e.message)) return { type: 'fail', msg: 'KI: ' + e.message }; say('KI nicht erreichbar – nutze Texterkennung …'); }
+    catch (e) { if (e.status === 401 || e.status === 400 || /Guthaben/.test(e.message)) return { type: 'fail', msg: 'KI: ' + e.message }; say('KI-Problem (' + (e.message || e) + ') – nutze Texterkennung …'); src._aiFailed = true; }
   }
   /* 1. Nummer lesen: eigene Erkennung nur für Ziffern/Großbuchstaben, kontrastreich aufbereitet */
   const raw = [];
@@ -911,7 +1032,7 @@ async function analyze(src, say){
   const topC = region(src, 0, 0.16, false, false, 1000);
   const top = await ocr(topC);
   const toks = nameTokens(top, 'de').filter(t => t.length >= 4);
-  if (!nr && !part && !toks.length) return { type: 'empty' };
+  if (!nr && !part && !toks.length) return src._aiFailed ? { type: 'fail', msg: 'Nicht erkannt – bitte nochmal fotografieren' } : { type: 'empty' };
   let other = null;
   const otherFn = () => other || (other = ocr(topC, 'other'));
   if (nr){
@@ -936,6 +1057,14 @@ async function analyze(src, say){
       }
       const b = await detectLang([card], top, say);
       if (b.card && b.score >= 0.5) return { type: 'card', card: b.card, others: cands };
+      /* Name nicht westlich lesbar: erst die Schrift prüfen (Japanisch, Koreanisch, Chinesisch …), bevor eine Sprache angenommen wird */
+      say('Prüfe asiatische Schrift …');
+      const oth = await otherFn();
+      if (scriptLangs(oth).length){
+        const res = await lookup(nr, '', otherFn, false, say);
+        if (res.type === 'cands' && res.list.length > 1) return visualPick(res.list, src, oth, say);
+        if (res.type === 'card' || res.type === 'cands') return res;
+      }
       if (toks.length){
         /* Name schlecht lesbar, aber lateinische Schrift: zuletzt genutzte Sprache annehmen */
         let lc = null; try { lc = lastLang !== 'en' ? await api('cards/' + encodeURIComponent(card.id), lastLang) : null; } catch {}
@@ -1169,7 +1298,7 @@ function drawDetail(){
     (p ? '<div class="prices"><div class="main"><span>' + esc(label) + ' auf Cardmarket</span><strong>' + eur(main) + '</strong></div>' +
       '<div><span>Trend</span><strong>' + eur(p.trend) + '</strong></div><div><span>30-Tage-Ø</span><strong>' + eur(p.avg30) + '</strong></div>' +
       '<div><span>7-Tage-Ø</span><strong>' + eur(p.avg7) + '</strong></div><div><span>Ab</span><strong>' + eur(p.low) + '</strong></div></div>' +
-      '<p class="small">' + (upd ? 'Preisstand: ' + esc(upd) + '. ' : '') + 'Cardmarket-Preise gelten für alle Sprachen zusammen – den Preis für deine Sprache zeigt der Link.</p>'
+      '<p class="small">' + (upd ? 'Preisstand: ' + esc(upd) + '. ' : '') + (p.src ? 'Quelle: ' + esc(p.src) + ' (Cardmarket-Daten). ' : '') + (p.trendFixed ? 'Trendpreis war ein Ausreißer (' + eur(p.trendRaw) + '), daher 30-Tage-Schnitt verwendet. ' : '') + 'Cardmarket-Preise gelten für alle Sprachen zusammen – den Preis für deine Sprache zeigt der Link.</p>'
       : '<p class="meta">Für diese Karte gibt es keinen Cardmarket-Preis in der Datenbank' + (isWest(lg) ? '' : ' (bei asiatischen Karten häufig)') + '. Schau über den Link direkt auf Cardmarket nach.</p>') +
     '<div class="qty"><span>Anzahl</span><button data-q="-1" aria-label="Weniger">−</button><output>' + qty + '</output><button data-q="1" aria-label="Mehr">+</button></div>' +
     '<div class="acts"><button class="pri" data-a="add">Zur Sammlung</button><a href="' + esc(cmUrl) + '" target="_blank" rel="noopener">Bei Cardmarket ansehen</a>' +
@@ -1274,7 +1403,7 @@ $('btnRefresh').onclick = async () => {
   const keys = [...new Set(col.map(x => (isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id))];
   let done = 0, fail = 0; const cache = {};
   const q = keys.slice();
-  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { cache[k] = await api('cards/' + encodeURIComponent(id), l); } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
+  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { const c = await api('cards/' + encodeURIComponent(id), l); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
   await Promise.all([run(), run(), run(), run()]);
   col.forEach(x => { const c = cache[(isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id]; if (c){ const p = cmPrices(c, x.variant); if (p){ x.prices = p; x.updated = Date.now(); } } });
   save(); renderCol(); btn.disabled = false;
@@ -1380,7 +1509,7 @@ async function onUser(u){
   col = [...map.values()];
   synced = new Map(remote.map(x => [x.uid, sj(x)]));
   store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
-  aiFromAccount();
+  aiFromAccount(); pwFromAccount();
   const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
   if (!push(okMsg)) setSync(okMsg);
   fbUnsub = cardsRef().onSnapshot(s => {
