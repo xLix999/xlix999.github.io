@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.9 (13.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.10 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -43,7 +43,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.9</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.10</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -296,7 +296,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.9</p>
+  <p class="small">xLixDex Version 3.10</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -444,15 +444,20 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <div class="slres" id="slRes"></div>
     <div id="slForm" hidden>
       <p style="margin:10px 0 0"><b id="slPick"></b></p>
+      <div class="slform" id="slManF" hidden>
+        <div class="full"><label for="slName">Name</label><input id="slName" placeholder="z. B. Flammenmeer Display" autocomplete="off"></div>
+        <div><label for="slType">Typ</label><select id="slType"><option>Display</option><option>ETB</option><option>Booster</option><option>Bundle</option><option>Blister</option><option>Tin</option><option>Box</option><option>Deck</option><option>Sonstiges</option></select></div>
+        <div style="grid-column:span 2"><label for="slSet">Set (optional)</label><input id="slSet" placeholder="z. B. Flammenmeer" autocomplete="off"></div>
+      </div>
       <div class="slform">
         <div><label for="slLang">Sprache</label><select id="slLang"></select></div>
         <div><label for="slQty">Anzahl</label><input id="slQty" type="number" min="1" value="1" inputmode="numeric"></div>
         <div><label for="slBuy">Kaufpreis € (je Stück, optional)</label><input id="slBuy" type="number" min="0" step="0.01" inputmode="decimal" placeholder="z. B. 45"></div>
-        <div class="full" id="slManW" hidden><label for="slMan">Aktueller Wert € (je Stück)</label><input id="slMan" type="number" min="0" step="0.01" inputmode="decimal" placeholder="z. B. 120"></div>
+        <div class="full" id="slManW" hidden><label for="slMan">Aktueller Wert € je Stück (optional – leer lassen, dann sucht die App den Preis später)</label><input id="slMan" type="number" min="0" step="0.01" inputmode="decimal" placeholder="optional"></div>
         <button class="pri full" id="slAdd">Zur Sealed-Sammlung hinzufügen</button>
       </div>
     </div>
-    <button id="slManual" style="margin-top:10px;width:100%">Nicht gefunden? Selbst eintragen</button>
+    <button id="slManual" style="margin-top:10px;width:100%">Ohne Suche selbst eintragen</button>
   </section>
   <div id="slList"></div>
   <button class="pri" id="slRefresh" style="width:100%;margin-top:12px">Sealed-Preise aktualisieren</button>
@@ -2235,43 +2240,48 @@ async function slPrice(x){
 const slImgOf = x => { const i = x.images || (x.card_info && x.card_info.images) || x.image || (x.card_info && x.card_info.image); const u = typeof i === 'string' ? i : i && (i.small || i.medium || i.large || i.url || (Array.isArray(i) ? i[0] : '')); return typeof u === 'string' && /^https:\/\//.test(u) ? u : ''; };
 async function slSearch(){
   const q = $('slQ').value.trim(); if (!q) return;
-  if (!pwOn()){ $('slMsg').textContent = 'Für die Suche brauchst du einen PokéWallet-Schlüssel (Scan → Einstellungen). Oder trag das Produkt selbst ein.'; return; }
+  if (!pwOn()){ $('slMsg').textContent = 'Für die Preissuche brauchst du einen PokéWallet-Schlüssel (Scan → Einstellungen). Trag das Produkt unten selbst ein.'; slPick(null); return; }
   $('slMsg').textContent = 'Suche …'; $('slRes').innerHTML = ''; $('slForm').hidden = true;
   try {
     const d = await pwFetch('/search?q=' + encodeURIComponent(q) + '&limit=40');
     let res = (d.results || []).filter(x => { const ci = x.card_info || {}; return (ci.product_type && ci.product_type !== 'card') || (!ci.card_number && SEALED_RE.test(ci.name || '')); });
     if (!res.length) res = (d.results || []).filter(x => SEALED_RE.test((x.card_info || {}).name || ''));
-    if (!res.length){ $('slMsg').textContent = 'Nichts gefunden. Probier es auf Englisch, z. B. „Flashfire Booster Box“ – oder trag es selbst ein.'; return; }
+    if (!res.length){ $('slMsg').textContent = 'Nichts gefunden – trag es unten selbst ein (Preis optional). Tipp: auf Englisch suchen, z. B. „Flashfire Booster Box“.'; slPick(null); return; }
     const rows = await Promise.all(res.slice(0, 15).map(async x => Object.assign({ x }, await slPrice(x))));
     slCands = rows;
     $('slMsg').textContent = rows.length + ' Treffer – tippe auf dein Produkt.';
     $('slRes').innerHTML = rows.map((r, i) => { const ci = r.x.card_info || {}, img = slImgOf(r.x); return '<button data-i="' + i + '"><div class="slimg">' + (img ? '<img loading="lazy" alt="" src="' + esc(img) + '">' : esc(slType(ci.name))) + '</div><div><b>' + esc(ci.name || '?') + '</b><small>' + esc(ci.set_name || '') + '</small></div><strong>' + (r.price != null ? esc(eur(r.price)) : '–') + '</strong></button>'; }).join('');
-  } catch (e) { $('slMsg').textContent = (e.message || String(e)) + ' – oder trag es selbst ein.'; }
+  } catch (e) { $('slMsg').textContent = (e.message || String(e)) + ' – trag es unten einfach ohne Preis ein, die App sucht ihn später.'; slPick(null); }
 }
 let slCands = [];
 function slPick(r){
-  slPicked = r;
+  slPicked = r || { manual: true };
   const ci = r ? (r.x.card_info || {}) : null;
-  $('slPick').textContent = r ? (ci.name + (ci.set_name ? ' · ' + ci.set_name : '') + (r.price != null ? ' · ' + eur(r.price) : '')) : 'Eigenes Produkt';
+  $('slManF').hidden = !!r;
+  $('slPick').textContent = r ? (ci.name + (ci.set_name ? ' · ' + ci.set_name : '') + (r.price != null ? ' · ' + eur(r.price) : ' · noch kein Preis')) : 'Eigenes Produkt';
   $('slManW').hidden = !!(r && r.price != null);
   $('slForm').hidden = false; $('slQty').value = 1; $('slBuy').value = ''; $('slMan').value = '';
-  if (!r){ $('slPick').textContent = ''; const n = prompt('Name des Produkts (z. B. „Flammenmeer Display“):', $('slQ').value.trim()); if (!n){ $('slForm').hidden = true; return; } slPicked = { manualName: n }; $('slPick').textContent = n; $('slManW').hidden = false; }
+  if (!r){ $('slName').value = $('slQ').value.trim(); $('slType').value = slType($('slName').value) === 'Sealed' ? 'Display' : slType($('slName').value); $('slSet').value = ''; setTimeout(() => $('slName').focus(), 50); }
   $('slForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 function slAdd(){
   const r = slPicked; if (!r) return;
+  if (r.manual && !$('slName').value.trim()){ $('slMsg').textContent = 'Bitte einen Namen eintragen.'; $('slName').focus(); return; }
   const qty = Math.max(1, parseInt($('slQty').value, 10) || 1), buy = parseFloat(String($('slBuy').value).replace(',', '.')), man = parseFloat(String($('slMan').value).replace(',', '.'));
   const ci = r.x ? (r.x.card_info || {}) : {};
-  const it = { uid: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pw: r.x ? (r.x.id || '') : '', name: r.manualName || ci.name || 'Produkt', set: ci.set_name || '', type: slType(r.manualName || ci.name), lang: $('slLang').value || 'de', qty,
-    buy: isFinite(buy) && buy > 0 ? buy : null, price: r.price != null ? r.price : (isFinite(man) ? man : null), src: r.price != null ? r.src : 'manual', img: r.x ? slImgOf(r.x) : '', added: Date.now(), updated: Date.now() };
+  const nm = r.manual ? $('slName').value.trim() : (ci.name || 'Produkt');
+  const hasMan = isFinite(man) && man >= 0 && String($('slMan').value).trim() !== '';
+  const it = { uid: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pw: r.x ? (r.x.id || '') : '', name: nm, set: r.manual ? $('slSet').value.trim() : (ci.set_name || ''), type: r.manual ? $('slType').value : slType(nm), lang: $('slLang').value || 'de', qty,
+    buy: isFinite(buy) && buy > 0 ? buy : null, price: r.price != null ? r.price : (hasMan ? man : null), src: r.price != null ? r.src : hasMan ? 'manual' : 'pending', img: r.x ? slImgOf(r.x) : '', added: Date.now(), updated: Date.now() };
   sealed.push(it); sealedSave();
   $('slForm').hidden = true; $('slRes').innerHTML = ''; slPicked = null;
-  $('slMsg').textContent = '✓ ' + it.name + ' hinzugefügt.';
+  $('slMsg').textContent = '✓ ' + it.name + ' hinzugefügt.' + (it.price == null ? ' Den Preis sucht die App beim nächsten „Sealed-Preise aktualisieren“.' : '');
 }
 function renderSealed(){
   const val = sealed.reduce((a, x) => a + (x.price || 0) * x.qty, 0), cnt = sealed.reduce((a, x) => a + x.qty, 0);
   const wb = sealed.filter(x => x.buy != null), buy = wb.reduce((a, x) => a + x.buy * x.qty, 0), now = wb.reduce((a, x) => a + (x.price || 0) * x.qty, 0);
   $('slVal').textContent = eur0(val); $('slCnt').textContent = cnt;
+  const pend = sealed.filter(x => x.price == null).length; $('slCnt').title = pend ? pend + ' ohne Preis' : '';
   $('slGain').textContent = wb.length ? ((now - buy) > 0.004 ? '+' : '') + eur0(now - buy) : '–'; $('slGain').className = wb.length ? sgn(now - buy) : '';
   $('slGainP').textContent = wb.length && buy ? pctS((now - buy) / buy * 100) + ' (mit Kaufpreis)' : 'Kaufpreis eintragen';
   $('slLang').innerHTML || ($('slLang').innerHTML = LANGS.map(([c, n]) => '<option value="' + c + '">' + esc(n) + '</option>').join(''), $('slLang').value = L[lastLang] ? lastLang : 'de');
@@ -2280,7 +2290,7 @@ function renderSealed(){
     const g = x.buy != null && x.price != null ? (x.price - x.buy) * x.qty : null;
     return '<div class="slitem" data-u="' + esc(x.uid) + '"><div class="slimg">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img) + '">' : esc(x.type)) + '</div>' +
       '<div><b>' + esc(x.name) + '</b><small>' + esc([x.set, (L[x.lang] || {}).s || x.lang, x.type].filter(Boolean).join(' · ')) + (x.buy != null ? ' · gekauft ' + esc(eur(x.buy)) : '') + '</small>' + (g != null ? '<small class="' + sgn(g) + '" style="font-weight:700">' + esc(eurS(g)) + '</small>' : '') + '</div>' +
-      '<div class="r"><button class="lnk" data-a="val" style="min-height:0;border:0;background:none;padding:0;font:inherit;cursor:pointer" aria-label="Wert ändern"><strong>' + (x.price != null ? esc(eur(x.price * x.qty)) : '–') + '</strong></button><small>' + x.qty + '× ' + (x.price != null ? esc(eur(x.price)) : '') + (x.src === 'manual' ? ' (eigener Wert)' : x.src === 'tcp' ? ' (US)' : '') + '</small>' +
+      '<div class="r"><button class="lnk" data-a="val" style="min-height:0;border:0;background:none;padding:0;font:inherit;cursor:pointer" aria-label="Wert ändern"><strong>' + (x.price != null ? esc(eur(x.price * x.qty)) : '<small style="font-weight:600">Preis folgt</small>') + '</strong></button><small>' + x.qty + '× ' + (x.price != null ? esc(eur(x.price)) : '') + (x.src === 'manual' ? ' (eigener Wert)' : x.src === 'tcp' ? ' (US)' : '') + '</small>' +
       '<div class="ops"><button data-a="-" aria-label="Eins weniger">−</button><button data-a="+" aria-label="Eins mehr">+</button><button data-a="x" aria-label="Entfernen">✕</button></div></div></div>';
   }).join('') : '<p class="empty">Noch keine Sealed-Produkte – such oben nach deinem ersten Display oder deiner ETB.</p>';
 }
@@ -2296,17 +2306,30 @@ $('slList').addEventListener('click', e => {
   if (a === '+') x.qty++;
   else if (a === '-'){ if (x.qty > 1) x.qty--; else return confirmBox(x.name + ' entfernen?', () => { sealed = sealed.filter(y => y !== x); sealedSave(); }); }
   else if (a === 'x') return confirmBox(x.name + ' entfernen?', () => { sealed = sealed.filter(y => y !== x); sealedSave(); });
-  else if (a === 'val'){ const v = prompt('Wert je Stück in € (leer lassen = automatischer Preis):', x.src === 'manual' && x.price != null ? String(x.price).replace('.', ',') : ''); if (v === null) return; const n = parseFloat(v.replace(',', '.')); if (isFinite(n) && n >= 0){ x.price = n; x.src = 'manual'; } else if (x.pw){ x.src = 'cm'; slRefreshOne(x).then(sealedSave); } }
+  else if (a === 'val'){ const v = prompt('Wert je Stück in € (leer lassen = automatischer Preis):', x.src === 'manual' && x.price != null ? String(x.price).replace('.', ',') : ''); if (v === null) return; const n = parseFloat(v.replace(',', '.')); if (isFinite(n) && n >= 0){ x.price = n; x.src = 'manual'; } else { x.src = x.pw ? 'cm' : 'pending'; if (!x.pw) x.price = null; slRefreshOne(x).then(sealedSave); } }
   x.updated = Date.now(); sealedSave();
 });
 async function slRefreshOne(x){
-  if (!x.pw || x.src === 'manual' || !pwOn()) return;
+  if (x.src === 'manual' || !pwOn()) return;
+  if (!x.pw){
+    /* selbst eingetragenes Produkt: per Name suchen (englische Namen klappen am besten) */
+    try {
+      const q = (x.set ? x.set + ' ' : '') + x.name;
+      const d = await pwFetch('/search?q=' + encodeURIComponent(x.name) + '&limit=30');
+      const res = (d.results || []).filter(y => { const ci = y.card_info || {}; return (ci.product_type && ci.product_type !== 'card') || (!ci.card_number && SEALED_RE.test(ci.name || '')); });
+      let best = null, bs = 0;
+      res.forEach(y => { const ci = y.card_info || {}; const sc = nameScore(x.name, ci.name || '') + (x.set && ci.set_name ? 0.3 * nameScore(x.set, ci.set_name) : 0) + (slType(ci.name) === x.type ? 0.2 : 0); if (sc > bs){ bs = sc; best = y; } });
+      if (best && bs >= 0.8){ const p = await slPrice(best); if (p.price != null){ x.pw = best.id || ''; x.price = p.price; x.src = p.src; if (!x.img) x.img = slImgOf(best); x.updated = Date.now(); } }
+    } catch (e) { $('slMsg').textContent = e.message || String(e); }
+    return;
+  }
   try { const d = await pwFetch('/search?q=' + encodeURIComponent(x.name) + '&limit=20'); const m = (d.results || []).find(y => y.id === x.pw) || (d.results || []).find(y => (y.card_info || {}).name === x.name && (y.card_info || {}).set_name === x.set); if (m){ const p = await slPrice(m); if (p.price != null){ x.price = p.price; x.src = p.src; x.updated = Date.now(); } } } catch (e) { $('slMsg').textContent = e.message || String(e); }
 }
 $('slRefresh').onclick = async () => {
   const b = $('slRefresh'); b.disabled = true; let k = 0;
-  for (const x of sealed){ if (x.pw && x.src !== 'manual'){ b.textContent = 'Aktualisiere … ' + (++k); await slRefreshOne(x); } }
-  b.disabled = false; b.textContent = 'Sealed-Preise aktualisieren'; sealedSave(); $('slMsg').textContent = 'Preise aktualisiert (' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ').';
+  for (const x of sealed){ if (x.src !== 'manual'){ b.textContent = 'Aktualisiere … ' + (++k); await slRefreshOne(x); } }
+  const pend = sealed.filter(x => x.price == null).length;
+  b.disabled = false; b.textContent = 'Sealed-Preise aktualisieren'; sealedSave(); $('slMsg').textContent = 'Preise aktualisiert (' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ').' + (pend ? ' ' + pend + (pend === 1 ? ' Produkt' : ' Produkte') + ' noch ohne Preis – tippe dort auf „Preis folgt“, um selbst einen Wert einzutragen, oder versuch es später nochmal.' : '');
 };
 
 /* ---------- Set-Übersicht: alle Sets mit Logo und Fortschritt ---------- */
