@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Pokémon Kartenscanner – Version 1.5 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -10,6 +11,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#131316);--card:light-dark(#f5f4f2,#1e1e23);--line:light-dark(#e3e1dd,#2e2e35);--ink:light-dark(#1b1b1f,#f1f0ee);--mute:light-dark(#6b6a70,#a3a2a8);--red:#d62828;--red2:#a61d1d;--yel:#ffcb05;--ok:#1f9d55}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;font-size:16px;color:inherit}
 button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:600;background:var(--card);border:1px solid var(--line)}
@@ -36,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner</h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v1.5</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -67,19 +69,39 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .badge{display:inline-block;font-size:12px;font-weight:800;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 .lsel{margin:4px 0 8px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
 .lsel select{width:auto;flex:1}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.on{animation:fl .4s ease-out}
+@keyframes fl{from{opacity:.85}to{opacity:0}}
+.camhint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;border-radius:999px;padding:6px 14px;font-weight:600;font-size:15px;white-space:nowrap}
+.camhint.ok{background:var(--ok)}
+.qh{font-size:20px;margin:24px 0 8px}
+.qh small{font-size:14px;font-weight:400;color:var(--mute);margin-left:6px}
+.qlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.qi{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 8px;cursor:pointer}
+.qi img{width:48px;aspect-ratio:63/88;object-fit:cover;border-radius:6px;display:block}
+.qi b{display:block;line-height:1.2}
+.qi small{display:block;color:var(--mute);font-size:13px}
+.qi .st{font-weight:600}
+.qi.saved{border-color:var(--ok)}.qi.saved .st{color:var(--ok)}
+.qi.choose,.qi.ready{border-color:var(--yel)}
+.qi.fail{border-color:var(--red)}.qi.fail .st{color:var(--red)}
+.qi .r{text-align:right;display:flex;align-items:center;gap:8px}
+.qi .rm{min-height:36px;width:36px;padding:0;border-radius:10px}
 </style>
 <main id="viewScan" class="wrap">
   <div class="cam" id="cam">
     <video id="video" playsinline muted></video>
     <div class="frame" id="frame" hidden></div>
+    <div class="flash" id="flash"></div>
+    <div class="camhint" id="camHint" hidden></div>
     <div class="camoff" id="camOff">
-      <p>Karte in den gelben Rahmen halten – die Nummer unten (z.&nbsp;B. 025/165) gehört in das gestrichelte Feld.</p>
+      <p>Karte in den gelben Rahmen legen – die Nummer unten (z.&nbsp;B. 025/165) ins gestrichelte Feld. Sobald sie kurz ruhig liegt, wird automatisch fotografiert.</p>
       <div><button class="yel" id="btnCam">Kamera starten</button></div>
     </div>
   </div>
   <div class="ctrl">
-    <button class="pri" id="btnScan" disabled>Jetzt scannen</button>
-    <label class="toggle"><input type="checkbox" id="auto"> Auto-Scan</label>
+    <button class="pri" id="btnScan" disabled>Foto jetzt</button>
+    <label class="toggle"><input type="checkbox" id="auto"> Auto-Foto</label>
     <label class="toggle"><input type="checkbox" id="autoAdd"> Auto-Speichern</label>
     <label class="toggle" for="photo" role="button" tabindex="0" id="photoLbl">Foto aufnehmen</label>
     <input type="file" id="photo" accept="image/*" capture="environment" hidden>
@@ -91,6 +113,10 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </form>
   <p class="hint">Die Nummer unten auf der Karte führt am zuverlässigsten zum richtigen Set. Die Sprache der Karte wird automatisch erkannt – westlich wie asiatisch.</p>
   <div id="results"></div>
+  <section id="queueBox" hidden>
+    <h2 class="qh">Gescannt <small id="qInfo"></small></h2>
+    <ul class="qlist" id="qList"></ul>
+  </section>
 </main>
 
 <style>
@@ -185,6 +211,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
+  <p class="small">Kartenscanner Version 1.5</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Die Sammlung wird in diesem Browser gespeichert – mach ab und zu ein Backup.</p>
 </main>
 
@@ -362,12 +389,12 @@ async function findByNumber(num, total, l){
   return out;
 }
 /* Automatik: findet heraus, in welcher westlichen Sprache der gelesene Name am besten passt */
-async function detectLang(cands, text){
+async function detectLang(cands, text, say = status){
   const top = cands.slice(0, 4);
   let best = { score: -1 };
   const order = [...new Set([lastLang, ...AUTO_ORDER])].filter(l => AUTO_ORDER.includes(l));
   for (const l of order){
-    status('Erkenne Sprache … (' + L[l].n + ')');
+    say('Erkenne Sprache … (' + L[l].n + ')');
     const locs = l === 'en' ? top : await Promise.all(top.map(c => api('cards/' + encodeURIComponent(c.id), l).catch(() => null)));
     locs.forEach((lc, i) => {
       if (!lc) return;
@@ -419,15 +446,15 @@ async function startCam(){
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
     video.srcObject = stream; await video.play();
     $('camOff').hidden = true; $('frame').hidden = false; $('btnScan').disabled = false;
-    status('Kamera bereit. Karte in den Rahmen halten und scannen.');
-    if ($('auto').checked) autoLoop();
+    status('');
+    if ($('auto').checked) startWatch(); else camHint('Mit „Foto jetzt“ auslösen');
   } catch (e) {
     status('Kamera konnte nicht gestartet werden: ' + (e && e.message || e) + '. Nutze „Foto aufnehmen“.', true);
   }
 }
 $('btnCam').onclick = startCam;
 
-function grabFromVideo(){
+function frameRect(){
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw) return null;
   const r = video.getBoundingClientRect(), f = $('frame').getBoundingClientRect();
@@ -436,8 +463,12 @@ function grabFromVideo(){
   let sx = (f.left - r.left - ox) / s, sy = (f.top - r.top - oy) / s, sw = f.width / s, sh = f.height / s;
   const m = 0.03; sx -= sw * m; sy -= sh * m; sw *= 1 + 2 * m; sh *= 1 + 2 * m;
   sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
-  const c = document.createElement('canvas'); c.width = Math.round(sw); c.height = Math.round(sh);
-  c.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return { sx, sy, sw, sh };
+}
+function grabFromVideo(){
+  const r = frameRect(); if (!r) return null;
+  const c = document.createElement('canvas'); c.width = Math.round(r.sw); c.height = Math.round(r.sh);
+  c.getContext('2d').drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, c.width, c.height);
   return c;
 }
 function region(src, y0, y1, invert){
@@ -466,66 +497,139 @@ function getWorker(kind){
     if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
     const w = await Tesseract.createWorker(OCR_SETS[kind], 1);
     await w.setParameters({ tessedit_pageseg_mode: '11' });
+    status('');
     return w;
   })().catch(e => { delete workers[kind]; throw e; });
   return workers[kind];
 }
 async function ocr(canvas, kind = 'west'){ const w = await getWorker(kind); const r = await w.recognize(canvas); return r.data.text || ''; }
 
-let busy = false, paused = false;
-/* Schutz gegen Doppelt-Hinzufügen: dieselbe Karte wird erst wieder gezählt, wenn zwischendurch keine Karte im Rahmen war */
-let lastAuto = null, needClear = false, curNrKey = null;
-async function processImage(src, quick){
+/* ---------- Automatisches Foto: sobald die Karte kurz ruhig im Rahmen liegt ---------- */
+const sigC = document.createElement('canvas'); sigC.width = 54; sigC.height = 75;
+const sigG = sigC.getContext('2d', { willReadFrequently: true });
+function signature(){
+  const r = frameRect(); if (!r) return null;
+  sigG.drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, 54, 75);
+  const d = sigG.getImageData(0, 0, 54, 75).data, n = 54 * 75, a = new Float32Array(n);
+  let mean = 0;
+  for (let i = 0, j = 0; j < n; i += 4, j++){ a[j] = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; mean += a[j]; }
+  mean /= n; let edge = 0;
+  for (let j = 0; j < n; j++) a[j] -= mean;
+  for (let y = 0; y < 74; y++) for (let x = 0; x < 53; x++){ const j = y * 54 + x; edge += Math.abs(a[j + 1] - a[j]) + Math.abs(a[j + 54] - a[j]); }
+  return { a, edge: edge / (53 * 74) };
+}
+const sdiff = (p, q) => { let s = 0; for (let i = 0; i < p.a.length; i++) s += Math.abs(p.a[i] - q.a[i]); return s / p.a.length; };
+let watchTimer = null, prevSig = null, lastShot = null, stable = 0;
+function camHint(t, ok){ const h = $('camHint'); h.hidden = !t; h.textContent = t || ''; h.className = 'camhint' + (ok ? ' ok' : ''); }
+function watch(){
+  if (!stream || !$('auto').checked) return;
+  const s = signature(); if (!s) return;
+  const d = prevSig ? sdiff(s, prevSig) : 99; prevSig = s;
+  stable = d < 5 ? stable + 1 : 0;
+  const isNew = !lastShot || sdiff(s, lastShot) > 12;
+  if (!isNew) return;
+  if (s.edge < 5){ camHint('Karte in den Rahmen legen'); return; }
+  if (stable < 3){ camHint('Kurz ruhig halten …'); return; }
+  lastShot = s; stable = 0; shoot();
+}
+function startWatch(){ stopWatch(); prevSig = null; stable = 0; watchTimer = setInterval(watch, 150); camHint('Karte in den Rahmen legen'); }
+function stopWatch(){ clearInterval(watchTimer); watchTimer = null; camHint(''); }
+let shots = 0;
+function shoot(){
+  const c = grabFromVideo(); if (!c) return;
+  shots++;
+  const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  try { navigator.vibrate && navigator.vibrate(40); } catch {}
+  camHint('✓ Erfasst – nächste Karte!', true);
+  enqueue(c);
+}
+$('auto').checked = store.get('pkm-autofoto', true);
+$('auto').onchange = () => { store.set('pkm-autofoto', $('auto').checked); if ($('auto').checked && stream) startWatch(); else stopWatch(); };
+$('btnScan').onclick = () => { if (stream) shoot(); };
+
+/* ---------- Warteschlange: Fotos werden nacheinander im Hintergrund erkannt ---------- */
+const queue = []; let qid = 0, pumping = false;
+function thumbOf(c){ const t = document.createElement('canvas'); t.width = 96; t.height = Math.round(c.height * 96 / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', 0.7); }
+function enqueue(c){
+  queue.unshift({ id: ++qid, src: c, thumb: thumbOf(c), state: 'wait', msg: '' });
+  for (let i = queue.length - 1; i >= 0 && queue.length > 60; i--) if (!['wait', 'run', 'choose', 'ready'].includes(queue[i].state)) queue.splice(i, 1);
+  renderQueue(); pump();
+}
+function removeItem(item){ const i = queue.indexOf(item); if (i >= 0) queue.splice(i, 1); if (cur && cur.item === item){ cur = null; $('results').innerHTML = ''; } renderQueue(); }
+async function pump(){
+  if (pumping) return; pumping = true;
+  try {
+    let item;
+    while ((item = [...queue].reverse().find(i => i.state === 'wait'))){
+      item.state = 'run'; item.msg = 'Wird erkannt …'; renderQueue();
+      const say = m => { item.msg = m; renderQueue(); };
+      let res;
+      try { res = await analyze(item.src, say); } catch (e) { res = { type: 'fail', msg: 'Fehler: ' + (e.message || e) }; }
+      item.src = null;
+      await applyResult(item, res);
+      renderQueue();
+    }
+  } finally { pumping = false; }
+}
+async function analyze(src, say){
   const bottom = await ocr(region(src, 0.86, 1));
   let nr = parseNumber(bottom);
-  if (!nr && !quick) nr = parseNumber(await ocr(region(src, 0.86, 1, true)));
-  if (quick && !nr){ needClear = false; return false; }
-  curNrKey = nr ? nr.num + '/' + nr.total : null;
-  if (quick && needClear && lastAuto && lastAuto.numKey === curNrKey){ status('✓ Schon hinzugefügt – leg die nächste Karte in den Rahmen.'); return false; }
-  status(nr ? 'Nummer ' + nr.num + '/' + nr.total + ' erkannt – lese Namen …' : 'Keine Nummer erkannt – lese Namen …');
+  if (!nr) nr = parseNumber(await ocr(region(src, 0.86, 1, true)));
+  say(nr ? 'Nummer ' + nr.num + '/' + nr.total + ' – lese Namen …' : 'Lese Namen …');
   const topC = region(src, 0, 0.16);
   const top = await ocr(topC);
+  if (!nr && !nameTokens(top, 'de').some(t => t.length >= 4)) return { type: 'empty' };
   let other = null;
-  await lookup(nr, top, () => other || (other = ocr(topC, 'other')));
-  return true;
+  return lookup(nr, top, () => other || (other = ocr(topC, 'other')), false, say);
 }
-async function scanNow(quick){
-  if (busy) return; busy = true;
-  try {
-    const c = grabFromVideo();
-    if (!c) { status('Kein Kamerabild.', true); return; }
-    if (!quick) status('Scanne …');
-    const ok = await processImage(c, quick);
-    if (ok && !(cur && cur.added)) paused = true;
-  } catch (e) { status('Fehler beim Scannen: ' + (e.message || e), true); }
-  finally { busy = false; }
+async function applyResult(item, res){
+  if (res.type === 'empty'){ removeItem(item); return; }
+  if (res.type === 'fail'){ item.state = 'fail'; item.msg = res.msg; return; }
+  if (res.type === 'cands'){ item.state = 'choose'; item.list = res.list; item.msg = res.list.length + ' mögliche Karten – antippen'; return; }
+  const c = res.card;
+  await enrich(c, c._lang || 'en');
+  Object.assign(item, { card: c, others: res.others, variant: 'normal', note: res.note });
+  if ($('autoAdd').checked){ item.uid = addToCol(c, 'normal', 1).uid; item.state = 'saved'; item.msg = res.note || ''; }
+  else { item.state = 'ready'; item.msg = 'Antippen zum Hinzufügen'; }
 }
-$('btnScan').onclick = () => scanNow(false);
-
-let autoTimer = null;
-function autoLoop(){
-  clearTimeout(autoTimer);
-  if (!$('auto').checked || !stream) return;
-  if (!busy && !paused){ status('Auto-Scan läuft – suche Kartennummer …'); scanNow(true).finally(() => { autoTimer = setTimeout(autoLoop, 900); }); }
-  else autoTimer = setTimeout(autoLoop, 900);
+function renderQueue(){
+  $('queueBox').hidden = !queue.length;
+  const open = queue.filter(i => i.state === 'wait' || i.state === 'run').length;
+  const saved = queue.filter(i => i.state === 'saved').length;
+  const todo = queue.filter(i => i.state === 'choose' || i.state === 'ready').length;
+  $('qInfo').textContent = saved + ' gespeichert' + (open ? ' · ' + open + ' in Arbeit' : '') + (todo ? ' · ' + todo + ' zu prüfen' : '');
+  $('qList').innerHTML = queue.map(i => {
+    const c = i.card, p = c ? cmPrices(c, i.variant || 'normal') : null, pr = p ? (p[basis] ?? p.trend ?? p.avg30 ?? p.avg) : null;
+    const st = { wait: 'Wartet …', run: i.msg || 'Wird erkannt …', saved: '✓ Gespeichert' + (i.msg ? ' – ' + i.msg : ''), ready: i.msg, choose: i.msg, fail: i.msg }[i.state] || '';
+    const title = c ? c.name : (i.state === 'choose' ? 'Auswahl nötig' : i.state === 'fail' ? 'Nicht erkannt' : 'Scan ' + i.id);
+    const sub = c ? ((c.set ? c.set.name : '') + ' · ' + c.localId + (c.set && c.set.cardCount ? '/' + c.set.cardCount.official : '') + ' · ' + (L[c._lang] ? L[c._lang].s : '') + (i.variant === 'holo' ? ' · Holo/Reverse' : '')) : '';
+    const done = i.state !== 'run' && i.state !== 'wait';
+    return '<li class="qi ' + i.state + '" data-id="' + i.id + '"><img alt="" src="' + esc(i.thumb) + '"><div><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '<small class="st">' + esc(st) + '</small></div>' +
+      '<div class="r">' + (pr != null ? '<b>' + eur(pr) + '</b>' : '') + (done ? '<button class="rm" data-rm="1" aria-label="' + (i.state === 'saved' ? 'Rückgängig' : 'Entfernen') + '">✕</button>' : '') + '</div></li>';
+  }).join('');
 }
-$('auto').onchange = () => { paused = false; if ($('auto').checked){ if (!stream) startCam(); else autoLoop(); } else { clearTimeout(autoTimer); status(''); } };
+let activeItem = null;
+$('qList').addEventListener('click', async e => {
+  const li = e.target.closest('.qi'); if (!li) return;
+  const item = queue.find(i => i.id === +li.dataset.id); if (!item) return;
+  if (e.target.closest('[data-rm]')){ if (item.state === 'saved' && item.uid) undoOne(item.uid); removeItem(item); return; }
+  if (item.state === 'saved'){ cur = { card: item.card, variant: item.variant || 'normal', qty: 1, others: item.others || [], added: item.uid, item }; drawDetail(); $('results').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (item.state === 'ready'){ await renderDetail(item.card, item.others, item); }
+  else if (item.state === 'choose'){ activeItem = item; renderCands(item.list, 'Welche Karte ist es?'); $('results').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+});
 
 $('photo').onchange = async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = '';
-  if (!f || busy) return;
-  busy = true;
+  if (!f) return;
   try {
-    status('Foto wird gelesen …');
     const bmp = await createImageBitmap(f);
     const ar = 63 / 88; let w = bmp.width, h = bmp.height, sx = 0, sy = 0;
     if (w / h > ar){ const nw = h * ar; sx = (w - nw) / 2; w = nw; } else { const nh = w / ar; sy = (h - nh) / 2; h = nh; }
     const c = document.createElement('canvas'); const sc = Math.min(1, 1400 / w);
     c.width = Math.round(w * sc); c.height = Math.round(h * sc);
     c.getContext('2d').drawImage(bmp, sx, sy, w, h, 0, 0, c.width, c.height);
-    await processImage(c, false);
+    enqueue(c);
   } catch (err) { status('Foto konnte nicht verarbeitet werden: ' + (err.message || err), true); }
-  finally { busy = false; }
 };
 $('photoLbl').onkeydown = e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('photo').click(); } };
 
@@ -536,8 +640,12 @@ $('manual').onsubmit = async e => {
   const nr = parseNumber(q.toUpperCase().replace(/([0-9])O/g, '$10'));
   const rest = q.replace(/[A-Za-z]{0,4}\d{1,3}\s*[\/／]\s*[A-Za-z]{0,4}\d{2,3}/, '').trim();
   if (!nr && !rest) return;
-  const nonLatin = /[^\u0000-\u024f\s\d\p{P}\p{S}]/u.test(rest);
-  await lookup(nr, nonLatin ? '' : rest, async () => rest, true);
+  const nonLatin = /[^\u0000-ɏ\s\d\p{P}\p{S}]/u.test(rest);
+  activeItem = null;
+  const res = await lookup(nr, nonLatin ? '' : rest, async () => rest, true, m => status(m));
+  if (res.type === 'card') await found(res.card, res.others, res.note);
+  else if (res.type === 'cands'){ renderCands(res.list, res.title); status(''); }
+  else { $('results').innerHTML = ''; status(res.msg || 'Nichts gefunden.', true); }
 };
 
 /* Ordnet erkannten Text nach Schrift den möglichen Kartensprachen zu */
@@ -551,59 +659,56 @@ function scriptLangs(text){
 }
 const WEST_AUTO = () => [...new Set([lastLang, ...AUTO_ORDER])].filter(l => AUTO_ORDER.includes(l));
 
-async function lookup(nr, westText, otherFn, manual){
-  const box = $('results');
-  const fail = msg => { box.innerHTML = ''; status(msg, true); paused = false; };
+/* Sucht die Karte und gibt das Ergebnis zurück: {type:'card'|'cands'|'fail'} */
+async function lookup(nr, westText, otherFn, manual, say){
   try {
     let westCands = [], otherCands = [];
-    /* Stufe 1: westliche Sprachen */
     if (nr){
-      status('Suche ' + nr.num + '/' + nr.total + ' in den Sets …');
+      say('Suche ' + nr.num + '/' + nr.total + ' in den Sets …');
       westCands = await findByNumber(nr.num, nr.total, 'en');
       if (westCands.length && westText && westText.trim()){
-        const b = await detectLang(westCands, westText);
-        if (b.card && b.score >= 0.6){ await found(b.card, westCands); return; }
+        const b = await detectLang(westCands, westText, say);
+        if (b.card && b.score >= 0.6) return { type: 'card', card: b.card, others: westCands };
       }
     } else if (westText && westText.trim()){
       const toks = manual ? [westText] : nameTokens(westText, 'de');
       if (toks.length){
-        status('Suche nach Name …');
+        say('Suche nach Name …');
         let list = await findByName(toks, WEST_AUTO());
         if (!manual) list = list.filter(c => nameScore(c.name, westText) >= 0.75);
-        if (list.length){ renderCands(list, list.length + ' Treffer – tippe auf deine Karte'); status(''); return; }
+        if (list.length) return { type: 'cands', list, title: list.length + ' Treffer – tippe auf deine Karte' };
       }
+      if (!manual) return { type: 'fail', msg: 'Nummer nicht lesbar – Karte nochmal scannen' };
     }
-    /* Stufe 2: Schrift erkennen (asiatisch / kyrillisch) bzw. indonesische Sets */
-    status('Prüfe weitere Sprachen …');
+    say('Prüfe weitere Sprachen …');
     const other = await otherFn();
     const langs = scriptLangs(other);
     if (!langs.length) langs.push('id');
     let best = { score: -1 };
     if (nr){
       for (const l of langs){
-        status('Suche ' + nr.num + '/' + nr.total + ' (' + L[l].n + ') …');
+        say('Suche ' + nr.num + '/' + nr.total + ' (' + L[l].n + ') …');
         const cs = await findByNumber(nr.num, nr.total, l);
         cs.forEach(c => { c._score = nameScore(c.name, l === 'id' ? westText : other); otherCands.push(c); if (c._score > best.score) best = { score: c._score, card: c }; });
         if (best.score >= 0.6) break;
       }
-      if (best.card && (best.score >= 0.5 || (!westCands.length && otherCands.length === 1))){ await found(best.card, otherCands); return; }
+      if (best.card && (best.score >= 0.5 || (!westCands.length && otherCands.length === 1))) return { type: 'card', card: best.card, others: otherCands };
     } else {
       for (const l of langs){
         const toks = manual ? [other] : nameTokens(l === 'id' ? westText : other, l);
         if (!toks.length) continue;
-        status('Suche nach Name (' + L[l].n + ') …');
+        say('Suche nach Name (' + L[l].n + ') …');
         const list = await findByName(toks, [l]);
-        if (list.length){ renderCands(list, list.length + ' Treffer – tippe auf deine Karte'); status(''); return; }
+        if (list.length) return { type: 'cands', list, title: list.length + ' Treffer – tippe auf deine Karte' };
       }
     }
-    /* Nichts eindeutig: alle Kandidaten zeigen */
     otherCands.sort((a, b) => b._score - a._score);
     const all = [...otherCands, ...westCands];
-    if (all.length === 1){ await found(all[0], all, 'Sprache nicht sicher erkannt, bitte prüfen'); return; }
-    if (all.length){ renderCands(all, 'Mehrere Karten passen – welche ist es?'); status(''); return; }
-    fail(nr ? 'Keine Karte mit der Nummer ' + nr.num + '/' + nr.total + ' gefunden. Nochmal scannen oder Nummer prüfen.' : 'Karte nicht erkannt. Gerade halten, Licht verbessern oder Nummer eingeben, z. B. 025/165.');
+    if (all.length === 1) return { type: 'card', card: all[0], others: all, note: 'Sprache bitte prüfen' };
+    if (all.length) return { type: 'cands', list: all, title: 'Mehrere Karten passen – welche ist es?' };
+    return { type: 'fail', msg: nr ? 'Keine Karte mit der Nummer ' + nr.num + '/' + nr.total + ' gefunden' : 'Karte nicht erkannt – Nummer eingeben, z. B. 025/165' };
   } catch (e) {
-    fail('Abfrage fehlgeschlagen: ' + (e.message || e) + '. Internetverbindung prüfen.');
+    return { type: 'fail', msg: 'Abfrage fehlgeschlagen: ' + (e.message || e) + ' – Internet prüfen' };
   }
 }
 
@@ -625,30 +730,31 @@ $('results').addEventListener('click', async e => {
     status('Lade Karte …');
     const full = c.set ? c : await getCard(c.id, c._lang || 'en');
     if (!full){ status('Karte nicht gefunden.', true); return; }
-    await found(full, candList);
+    const item = activeItem; activeItem = null;
+    await found(full, candList, null, item);
   } catch (err) { status('Abfrage fehlgeschlagen: ' + (err.message || err), true); }
 });
 
 let cur = null;
-async function found(c, others, note){
-  if (!$('autoAdd').checked){ await renderDetail(c, others); status(note ? note + '.' : ''); return; }
+async function found(c, others, note, item){
   await enrich(c, c._lang || 'en');
+  if (!$('autoAdd').checked){ await renderDetail(c, others, item); status(note ? note + '.' : ''); return; }
   const e = addToCol(c, 'normal', 1);
-  cur = { card: c, variant: 'normal', qty: 1, others: others || [], added: e.uid };
-  lastAuto = { numKey: curNrKey, id: c.id }; needClear = true; curNrKey = null;
+  cur = { card: c, variant: 'normal', qty: 1, others: others || [], added: e.uid, item };
+  if (item){ Object.assign(item, { state: 'saved', uid: e.uid, card: c, variant: 'normal', others, msg: '' }); renderQueue(); }
   drawDetail();
-  status('✓ ' + c.name + ' hinzugefügt' + (note ? ' – ' + note : '') + ($('auto').checked && stream ? '. Nächste Karte in den Rahmen legen.' : '.'));
-  paused = false;
+  status('✓ ' + c.name + ' hinzugefügt' + (note ? ' – ' + note : '') + '.');
 }
 function undoOne(uid){
   const e = col.find(x => x.uid === uid); if (!e) return;
   e.qty -= 1; if (e.qty <= 0) col = col.filter(x => x !== e);
   save();
 }
-function rebook(){ undoOne(cur.added); cur.added = addToCol(cur.card, cur.variant, 1).uid; }
-async function renderDetail(c, others){
+function syncItem(){ if (cur && cur.item){ Object.assign(cur.item, { uid: cur.added, variant: cur.variant, card: cur.card }); renderQueue(); } }
+function rebook(){ undoOne(cur.added); cur.added = addToCol(cur.card, cur.variant, 1).uid; syncItem(); }
+async function renderDetail(c, others, item){
   await enrich(c, c._lang || 'en');
-  cur = { card: c, variant: 'normal', qty: 1, others: others || [] };
+  cur = { card: c, variant: 'normal', qty: 1, others: others || [], item };
   drawDetail();
   $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -708,7 +814,7 @@ $('results').addEventListener('change', async e => {
       old._lang = nl;
       status('Diese Karte gibt es in der Datenbank nicht auf ' + L[nl].n + ' – Name bleibt, Sprache ist gesetzt.');
     }
-    if (cur.added) rebook();
+    if (cur.added) rebook(); else if (cur.item){ cur.item.card = cur.card; renderQueue(); }
     drawDetail();
   } catch (err) { status('Abfrage fehlgeschlagen: ' + (err.message || err), true); }
 });
@@ -718,16 +824,16 @@ $('results').addEventListener('click', e => {
   if (cur.added){
     if (v && v.dataset.v !== cur.variant){ cur.variant = v.dataset.v; rebook(); drawDetail(); }
     else if (x && x.dataset.x === 'plus'){ const en = col.find(i => i.uid === cur.added); if (en){ en.qty += 1; save(); } drawDetail(); }
-    else if (x && x.dataset.x === 'undo'){ undoOne(cur.added); status('Rückgängig gemacht: ' + cur.card.name + ' wurde wieder entfernt.'); cur = null; lastAuto = null; needClear = false; $('results').innerHTML = ''; }
+    else if (x && x.dataset.x === 'undo'){ undoOne(cur.added); status('Rückgängig gemacht: ' + cur.card.name + ' wurde wieder entfernt.'); const it = cur.item; cur = null; $('results').innerHTML = ''; if (it) removeItem(it); }
     return;
   }
   if (v){ cur.variant = v.dataset.v; drawDetail(); }
   else if (q){ cur.qty = Math.max(1, cur.qty + +q.dataset.q); drawDetail(); }
   else if (a){
     if (a.dataset.a === 'others'){ const o = cur.others; cur = null; renderCands(o, 'Alle Treffer'); return; }
-    if (a.dataset.a === 'add'){ const lg = cur.card._lang || 'en'; addToCol(cur.card, cur.variant, cur.qty); $('results').innerHTML = ''; status('✓ ' + cur.card.name + ' (' + cur.qty + '×, ' + (L[lg] ? L[lg].n : lg) + ') zur Sammlung hinzugefügt.'); }
+    if (a.dataset.a === 'add'){ const lg = cur.card._lang || 'en'; const en = addToCol(cur.card, cur.variant, cur.qty); if (cur.item){ Object.assign(cur.item, { state: 'saved', uid: en.uid, card: cur.card, variant: cur.variant, msg: '' }); renderQueue(); } $('results').innerHTML = ''; status('✓ ' + cur.card.name + ' (' + cur.qty + '×, ' + (L[lg] ? L[lg].n : lg) + ') zur Sammlung hinzugefügt.'); }
     else { $('results').innerHTML = ''; status(''); }
-    cur = null; paused = false; if ($('auto').checked) autoLoop();
+    cur = null;
   }
 });
 
