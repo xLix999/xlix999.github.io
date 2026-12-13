@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 1.6 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 1.7 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v1.6</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v1.7</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -232,7 +232,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
-  <p class="small">Kartenscanner Version 1.6</p>
+  <p class="small">Kartenscanner Version 1.7</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Die Sammlung wird in diesem Browser gespeichert – mach ab und zu ein Backup.</p>
 </main>
 
@@ -568,6 +568,121 @@ $('auto').checked = store.get('pkm-autofoto', true);
 $('auto').onchange = () => { store.set('pkm-autofoto', $('auto').checked); if ($('auto').checked && stream) startWatch(); else stopWatch(); };
 $('btnScan').onclick = () => { if (stream) shoot(); };
 
+/* ---------- Bildvergleich: das Foto wird mit den offiziellen Kartenbildern verglichen ---------- */
+const VW = 32, VH = 20;
+const visC = document.createElement('canvas'); visC.width = VW; visC.height = VH;
+const visG = visC.getContext('2d', { willReadFrequently: true });
+function sigOf(src, x, y, w, h){
+  visG.drawImage(src, x, y, w, h, 0, 0, VW, VH);
+  const d = visG.getImageData(0, 0, VW, VH).data, n = VW * VH, g = new Float32Array(n), col = new Float32Array(48);
+  let mean = 0;
+  for (let i = 0, j = 0; j < n; i += 4, j++){
+    g[j] = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; mean += g[j];
+    const cell = (Math.floor((j % VW) / 8) + 4 * Math.floor(Math.floor(j / VW) / 5)) * 3;
+    col[cell] += d[i]; col[cell + 1] += d[i + 1]; col[cell + 2] += d[i + 2];
+  }
+  mean /= n; let sd = 0;
+  for (let j = 0; j < n; j++){ g[j] -= mean; sd += g[j] * g[j]; }
+  sd = Math.sqrt(sd / n) || 1;
+  for (let j = 0; j < n; j++) g[j] /= sd;
+  let cs = 0; for (let k = 0; k < 48; k++) cs += col[k]; for (let k = 0; k < 48; k++) col[k] /= cs || 1;
+  return { g, col };
+}
+/* Bildbereich der Illustration auf der Karte (relativ) */
+const ART = { x: 0.08, y: 0.10, w: 0.84, h: 0.40 };
+function scanSigs(src){
+  const out = [];
+  for (const s of [0.86, 0.93, 1.0]) for (const dx of [-0.03, 0, 0.03]) for (const dy of [-0.03, 0, 0.03]){
+    const w = src.width * s, h = src.height * s, x = (src.width - w) / 2 + dx * src.width, y = (src.height - h) / 2 + dy * src.height;
+    const ax = Math.max(0, x + ART.x * w), ay = Math.max(0, y + ART.y * h);
+    out.push(sigOf(src, ax, ay, Math.min(src.width - ax, ART.w * w), Math.min(src.height - ay, ART.h * h)));
+  }
+  return out;
+}
+function sim(a, b){
+  let ncc = 0; for (let j = 0; j < a.g.length; j++) ncc += a.g[j] * b.g[j]; ncc /= a.g.length;
+  let cd = 0; for (let k = 0; k < 48; k++) cd += Math.abs(a.col[k] - b.col[k]);
+  return 0.75 * ncc + 0.25 * (1 - cd / 2);
+}
+const bestSim = (ss, r) => ss.reduce((m, s) => Math.max(m, sim(s, r)), -1);
+const refCache = new Map();
+let visOk = null, visFails = 0;
+function loadImg(url){ return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('Bild nicht ladbar')); im.src = url; }); }
+async function refSig(card){
+  const url = safeImg(card.image); if (!url) throw new Error('kein Bild');
+  if (refCache.has(url)) return refCache.get(url);
+  const p = (async () => {
+    const im = await loadImg(url + '/low.webp');
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    c.getContext('2d').drawImage(im, 0, 0);
+    const s = sigOf(c, ART.x * c.width, ART.y * c.height, ART.w * c.width, ART.h * c.height);
+    visOk = true; return s;
+  })();
+  refCache.set(url, p);
+  p.catch(() => { refCache.delete(url); if (!visOk && ++visFails >= 4) visOk = false; });
+  return p;
+}
+async function mapLimit(arr, k, fn){ let i = 0; await Promise.all(Array.from({ length: Math.min(k, arr.length) }, async () => { while (i < arr.length){ const x = arr[i++]; await fn(x); } })); }
+/* Wählt aus Kandidaten die Karte, deren Bild am besten zum Foto passt (kombiniert mit dem gelesenen Namen) */
+async function visualPick(list, src, nameText, say, limit = 90){
+  if (!list.length) return { type: 'fail', msg: 'Karte nicht erkannt – nochmal scannen' };
+  const ranked = list.map(c => ({ c, n: nameText ? nameScore(c.name, nameText) : 0, v: null }))
+    .sort((a, b) => b.n - a.n).slice(0, limit);
+  if (visOk !== false && src){
+    const ss = scanSigs(src); let done = 0;
+    await mapLimit(ranked, 6, async r => {
+      if (visOk === false) return;
+      try { r.v = bestSim(ss, await refSig(r.c)); } catch {}
+      done++; if (done % 5 === 0 || done === ranked.length) say('Vergleiche Bilder … ' + done + '/' + ranked.length);
+    });
+  }
+  const useV = ranked.some(r => r.v != null);
+  ranked.forEach(r => r.s = useV ? (r.v == null ? -1 : 0.65 * r.v + 0.35 * r.n) : r.n);
+  ranked.sort((a, b) => b.s - a.s);
+  const best = ranked[0], second = ranked[1];
+  const sure = useV ? (best.v >= 0.5 && (!second || best.s - second.s >= 0.08)) : (best.n >= 0.8 && (!second || best.n - second.n >= 0.2));
+  if (sure || ranked.length === 1){
+    const full = best.c.set ? best.c : await getCard(best.c.id, best.c._lang || 'en');
+    if (full){ full._lang = best.c._lang || full._lang; return { type: 'card', card: full, others: ranked.map(r => r.c).slice(0, 12), note: useV ? '' : 'nur per Name erkannt' }; }
+  }
+  return { type: 'cands', list: ranked.map(r => r.c).slice(0, 12), title: 'Welche Karte ist es? (nach Ähnlichkeit sortiert)' };
+}
+function parsePartial(text){
+  const t = String(text || '').replace(/[|\\／]/g, '/');
+  const fx = s => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
+  let m = t.match(/\/\s*([0-9OoIl]{2,3})(?![0-9])/); const total = m && /\d/.test(m[1]) ? fx(m[1]) : null;
+  m = t.match(/(?:^|[^0-9])([0-9OoIl]{1,3})\s*\//); const num = m && /\d/.test(m[1]) ? fx(m[1]) : null;
+  return total || num ? { num, total } : null;
+}
+/* Kandidaten, wenn die Nummer nur teilweise oder gar nicht lesbar ist */
+async function partialCands(part, nameText, say){
+  const langs = [...new Set([lastLang, 'en'])].filter(isWest);
+  if (part && part.total){
+    const t = parseInt(part.total, 10);
+    const sets = (await getSets('en')).filter(s => s.cardCount && (s.cardCount.official === t || s.cardCount.total === t)).slice(-6).reverse();
+    if (sets.length){
+      say('Nummer unvollständig (…/' + t + ') – lade ' + sets.length + ' passende Sets …');
+      const out = [];
+      for (const s of sets){
+        let det = null, l = langs[0];
+        for (const lg of langs){ try { det = await api('sets/' + encodeURIComponent(s.id), lg); } catch {} if (det && det.cards){ l = lg; break; } }
+        if (det && det.cards) det.cards.forEach(c => { c._lang = l; out.push(c); });
+      }
+      if (out.length) return out;
+    }
+  }
+  if (part && part.num){
+    say('Nummer unvollständig (' + part.num + '/…) – suche passende Karten …');
+    for (const lg of langs){
+      let list = null; try { list = await api('cards?localId=eq:' + encodeURIComponent(part.num), lg); } catch {}
+      if (list && list.length){ list.forEach(c => c._lang = lg); return list; }
+    }
+  }
+  const toks = nameTokens(nameText, 'de').filter(t => t.length >= 4);
+  if (toks.length){ say('Suche nach Name …'); return findByName(toks, WEST_AUTO()); }
+  return [];
+}
+
 /* ---------- KI-Erkennung mit Claude (eigener API-Schlüssel, bleibt nur auf diesem Gerät) ---------- */
 let ai = store.get('pkm-ai', { key: '', model: 'auto' });
 const AI_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
@@ -652,7 +767,8 @@ async function aiAnalyze(src, say){
     say('KI liest die Karte' + (m === 'sonnet' && order.length > 1 ? ' (genauer) …' : ' …'));
     const r = await aiRead(src, AI_MODELS[m]);
     if (r.is_card === false) return { type: 'empty' };
-    const res = await aiMatch(r, say);
+    let res = await aiMatch(r, say);
+    if (res && res.type === 'cands' && res.list.length > 1){ const v = await visualPick(res.list, src, r.name || r.name_en, say); if (v.type === 'card'){ v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; return v; } res = v; }
     if (res && res.type === 'card') return res;
     last = res || last;
   }
@@ -710,14 +826,24 @@ async function analyze(src, say){
     catch (e) { if (e.status === 401 || e.status === 400 || /Guthaben/.test(e.message)) return { type: 'fail', msg: 'KI: ' + e.message }; say('KI nicht erreichbar – nutze Texterkennung …'); }
   }
   const bottom = await ocr(region(src, 0.86, 1));
-  let nr = parseNumber(bottom);
-  if (!nr) nr = parseNumber(await ocr(region(src, 0.86, 1, true)));
+  let nr = parseNumber(bottom), part = null;
+  if (!nr){
+    const b2 = await ocr(region(src, 0.80, 0.93)); nr = parseNumber(b2);
+    if (!nr){ const b3 = await ocr(region(src, 0.86, 1, true)); nr = parseNumber(b3); if (!nr) part = parsePartial(bottom + ' ' + b2 + ' ' + b3); }
+  }
   say(nr ? 'Nummer ' + nr.num + '/' + nr.total + ' – lese Namen …' : 'Lese Namen …');
   const topC = region(src, 0, 0.16);
   const top = await ocr(topC);
-  if (!nr && !nameTokens(top, 'de').some(t => t.length >= 4)) return { type: 'empty' };
+  const toks = nameTokens(top, 'de').filter(t => t.length >= 4);
+  if (!nr && !part && !toks.length) return { type: 'empty' };
   let other = null;
-  return lookup(nr, top, () => other || (other = ocr(topC, 'other')), false, say);
+  if (nr){
+    const res = await lookup(nr, top, () => other || (other = ocr(topC, 'other')), false, say);
+    if (res.type === 'cands' && res.list.length > 1) return visualPick(res.list, src, top, say);
+    return res;
+  }
+  const cands = await partialCands(part, top, say);
+  return visualPick(cands, src, top, say);
 }
 async function applyResult(item, res){
   if (res.type === 'empty'){ removeItem(item); return; }
