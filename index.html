@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 3.8 (13.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.9 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pokémon Kartenscanner</title>
+<title>xLixDex</title>
+<meta name="apple-mobile-web-app-title" content="xLixDex">
+<meta name="application-name" content="xLixDex">
 <meta name="theme-color" content="#2a75bb">
 <meta name="color-scheme" content="light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,18 +35,21 @@ header{background:var(--blue);color:#fff;padding:14px 0 0;position:sticky;top:0;
 header .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .val{background:var(--yel);color:#3b2a00;border-radius:999px;padding:6px 14px;font-weight:600;white-space:nowrap}
-.tabs{display:flex;gap:4px;margin-top:12px}
-.tabs button{background:transparent;border:0;color:#fff;border-radius:12px 12px 0 0;opacity:.85;flex:1;white-space:nowrap;padding:0 4px;font-size:14px}
+.tabs{display:flex;gap:2px;margin-top:12px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{background:transparent;border:0;color:#fff;border-radius:12px 12px 0 0;opacity:.85;flex:1 0 auto;white-space:nowrap;padding:0 10px;font-size:14px}
 #tabCount{display:none}
 .tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.8</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.9</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
-      <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
+      <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
+      <button role="tab" id="tabSets" aria-selected="false">Sets</button>
       <button role="tab" id="tabGoal" aria-selected="false">Checkliste</button>
+      <button role="tab" id="tabSealed" aria-selected="false">Sealed</button>
       <button role="tab" id="tabPf" aria-selected="false">Portfolio</button>
     </div>
   </div>
@@ -291,7 +296,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 3.8</p>
+  <p class="small">xLixDex Version 3.9</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -343,6 +348,35 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .mv .r{text-align:right;font-weight:700;line-height:1.2}
 .mv .r small{font-weight:600}
 </style>
+<style>
+#viewSets{padding-top:16px;padding-bottom:40px}
+.sctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.sctl input[type=search],.sctl #sSearch{grid-column:1/-1}
+.slist{display:grid;gap:8px;margin-top:12px}
+.ser{margin:18px 0 2px;font-size:15px;color:var(--mute);display:flex;justify-content:space-between}
+.srow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;text-align:left;font-weight:400;min-height:0;width:100%}
+.srow .lg{width:96px;height:44px;display:grid;place-items:center}
+.srow .lg img{max-width:96px;max-height:44px;object-fit:contain;display:block}
+.srow .lg img.sym{max-width:32px;max-height:32px}
+.srow .lg span{font-weight:800;font-size:13px;color:var(--mute);text-align:center;line-height:1.1}
+.srow b{display:block;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .bar3{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 4px}
+.srow .bar3 i{display:block;height:100%;background:var(--blue)}
+.srow .bar3 i.full{background:var(--ok)}
+.srow small{display:flex;justify-content:space-between;gap:8px;color:var(--mute);font-size:13px}
+.srow small strong{color:var(--ink)}
+.sdone{color:var(--ok);font-weight:700}
+</style>
+<main id="viewSets" class="wrap" hidden>
+  <div class="sctl">
+    <select id="sSort" aria-label="Sortierung"><option value="new">Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="prog">Fortschritt</option><option value="val">Wert</option></select>
+    <label class="toggle"><input type="checkbox" id="sMine" checked> Nur meine Sets</label>
+    <input id="sSearch" placeholder="Set suchen, z. B. Flammenmeer" autocomplete="off">
+  </div>
+  <p class="small" id="sInfo"></p>
+  <div class="slist" id="sList"></div>
+</main>
+
 <main id="viewGoal" class="wrap" hidden>
   <details class="pfcard" id="gSetup" style="margin-top:0">
     <summary><b>Sammelziel:</b> <span id="gSum">…</span></summary>
@@ -369,6 +403,60 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p id="gMsg" aria-live="polite"></p>
   <div class="grid gview" id="gGrid"></div>
   <button id="gMore" hidden style="width:100%;margin-top:12px">Mehr anzeigen</button>
+</main>
+
+<style>
+#viewSealed{padding-top:16px;padding-bottom:40px}
+.slsum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.slsum div{background:var(--card);border-radius:14px;padding:10px 12px;border:1px solid var(--line)}
+.slsum span{display:block;font-size:13px;color:var(--mute)}
+.slsum strong{display:block;font-size:18px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slsum .big{background:var(--yel);border-color:var(--yel);color:#3b2a00}
+.slsum .big span{color:#5c4600}
+.sladd{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:12px}
+.sladd .row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.slres{display:grid;gap:6px;margin-top:8px}
+.slres button,.slitem{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;font-weight:400;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 8px;min-height:0;width:100%}
+.slimg{width:48px;height:48px;border-radius:8px;background:var(--line);display:grid;place-items:center;overflow:hidden;font-size:11px;font-weight:800;color:var(--mute);text-align:center;line-height:1.1}
+.slimg img{width:100%;height:100%;object-fit:contain}
+.slres b,.slitem b{display:block;line-height:1.2}
+.slres small,.slitem small{display:block;color:var(--mute);font-size:13px}
+.slitem{background:var(--card);grid-template-columns:48px minmax(0,1fr) auto}
+.slitem .r{text-align:right}
+.slitem .r strong{display:block;font-size:17px}
+.slitem .ops{display:flex;gap:4px;justify-content:flex-end;margin-top:4px}
+.slitem .ops button{min-height:34px;min-width:34px;padding:0 8px}
+.slform{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.slform label{font-size:13px;color:var(--mute)}
+.slform .full{grid-column:1/-1}
+#slList{display:grid;gap:8px;margin-top:12px}
+</style>
+<main id="viewSealed" class="wrap" hidden>
+  <div class="slsum">
+    <div class="big"><span>Sealed-Wert</span><strong id="slVal">0 €</strong></div>
+    <div><span>Produkte</span><strong id="slCnt">0</strong></div>
+    <div><span>Gewinn</span><strong id="slGain">–</strong><small id="slGainP" class="small" style="margin:0"></small></div>
+  </div>
+  <section class="sladd" aria-labelledby="slAddH">
+    <h2 id="slAddH" style="margin:0 0 8px;font-size:18px">Produkt hinzufügen</h2>
+    <div class="row2"><input id="slQ" placeholder="z. B. Evolutions Booster Box, Flashfire ETB" autocomplete="off"><button class="pri" id="slGo">Suchen</button></div>
+    <p class="small" id="slMsg" aria-live="polite">Suche auf Englisch (Display = „Booster Box“, ETB = „Elite Trainer Box“). Preise: Cardmarket über PokéWallet.</p>
+    <div class="slres" id="slRes"></div>
+    <div id="slForm" hidden>
+      <p style="margin:10px 0 0"><b id="slPick"></b></p>
+      <div class="slform">
+        <div><label for="slLang">Sprache</label><select id="slLang"></select></div>
+        <div><label for="slQty">Anzahl</label><input id="slQty" type="number" min="1" value="1" inputmode="numeric"></div>
+        <div><label for="slBuy">Kaufpreis € (je Stück, optional)</label><input id="slBuy" type="number" min="0" step="0.01" inputmode="decimal" placeholder="z. B. 45"></div>
+        <div class="full" id="slManW" hidden><label for="slMan">Aktueller Wert € (je Stück)</label><input id="slMan" type="number" min="0" step="0.01" inputmode="decimal" placeholder="z. B. 120"></div>
+        <button class="pri full" id="slAdd">Zur Sealed-Sammlung hinzufügen</button>
+      </div>
+    </div>
+    <button id="slManual" style="margin-top:10px;width:100%">Nicht gefunden? Selbst eintragen</button>
+  </section>
+  <div id="slList"></div>
+  <button class="pri" id="slRefresh" style="width:100%;margin-top:12px">Sealed-Preise aktualisieren</button>
+  <p class="small">Preise sind Cardmarket-Trendpreise der englischen Ausgabe (über PokéWallet, sonst TCGplayer umgerechnet) – deutsche oder japanische Produkte können abweichen. Eigene Werte kannst du per Tipp auf den Preis ändern.</p>
 </main>
 
 <main id="viewPf" class="wrap" hidden>
@@ -843,17 +931,24 @@ async function findByName(tokens, langs){
 
 /* ---------- UI: tabs ---------- */
 function show(v){
-  $('viewScan').hidden = v !== 'scan'; $('viewCol').hidden = v !== 'col'; $('viewPf').hidden = v !== 'pf'; $('viewGoal').hidden = v !== 'goal';
+  $('viewScan').hidden = v !== 'scan'; $('viewCol').hidden = v !== 'col'; $('viewPf').hidden = v !== 'pf'; $('viewGoal').hidden = v !== 'goal'; $('viewSets').hidden = v !== 'sets';
+  $('tabSets').setAttribute('aria-selected', v === 'sets');
+  $('viewSealed').hidden = v !== 'sealed'; $('tabSealed').setAttribute('aria-selected', v === 'sealed');
+  try { const t = document.querySelector('.tabs [aria-selected=true]'); t && t.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch {}
   $('tabScan').setAttribute('aria-selected', v === 'scan'); $('tabCol').setAttribute('aria-selected', v === 'col'); $('tabPf').setAttribute('aria-selected', v === 'pf'); $('tabGoal').setAttribute('aria-selected', v === 'goal');
   if (v === 'col') renderCol();
   if (v === 'pf') renderPf();
   if (v === 'goal') openGoal();
+  if (v === 'sets') openSets();
+  if (v === 'sealed') renderSealed();
   window.scrollTo(0, 0);
 }
 $('tabScan').onclick = () => show('scan');
 $('tabCol').onclick = () => show('col');
 $('tabPf').onclick = () => show('pf');
 $('tabGoal').onclick = () => show('goal');
+$('tabSets').onclick = () => show('sets');
+$('tabSealed').onclick = () => show('sealed');
 
 const status = (msg, err) => { const s = $('status'); s.textContent = msg || ''; s.className = 'status' + (err ? ' err' : ''); };
 
@@ -1843,7 +1938,7 @@ function addToCol(c, variant, qty){
 }
 const itemPrice = x => { const p = x.prices || {}; return p[basis] ?? p.trend ?? p.avg30 ?? p.avg ?? null; };
 function totals(){ let v = 0, n = 0; col.forEach(x => { n += x.qty; v += (itemPrice(x) || 0) * x.qty; }); return { v, n }; }
-function updHeader(){ const t = totals(); $('hdrVal').textContent = eur(t.v); $('tabCount').textContent = t.n ? '(' + t.n + ')' : ''; try { recordHist(); if (!$('viewPf').hidden) renderPf(); if (!$('viewGoal').hidden && gCards) renderGoal(); } catch {} }
+function updHeader(){ const t = totals(); $('hdrVal').textContent = eur(t.v); $('tabCount').textContent = t.n ? '(' + t.n + ')' : ''; try { recordHist(); if (!$('viewPf').hidden) renderPf(); if (!$('viewSets').hidden && sIdx) renderSets(); if (!$('viewGoal').hidden && gCards) renderGoal(); } catch {} }
 const langShort = x => { const l = x.lang || 'de'; return L[l] ? L[l].s : l.toUpperCase(); };
 
 function renderCol(){
@@ -1937,7 +2032,7 @@ function renderSet(){
       (q ? '<span class="cnt">' + q + '×</span>' : '') + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small></button>';
   }).join('') : '<p class="empty">' + (miss ? 'Du hast alle Karten dieses Sets – Glückwunsch!' : 'Keine Karte passt zur Suche.') + '</p>';
 }
-function closeSet(){ $('setView').hidden = true; document.body.style.overflow = ''; sv = null; renderCol(); }
+function closeSet(){ $('setView').hidden = true; document.body.style.overflow = ''; sv = null; renderCol(); if (!$('viewSets').hidden) renderSets(true); }
 $('svBack').onclick = closeSet;
 $('svFilter').oninput = renderSet; $('svMissing').onchange = renderSet;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setView').hidden) closeSet(); });
@@ -2109,6 +2204,187 @@ $('viewPf').addEventListener('click', e => {
   const li = e.target.closest('li[data-u]'); if (li){ const x = col.find(y => y.uid === li.dataset.u); if (x) openSet(x.setId, x.lang); }
 });
 $('pfRefresh').onclick = () => { show('col'); $('btnRefresh').click(); };
+
+/* ---------- Sealed: Displays, Elite Trainer Boxen, Booster, Tins … ---------- */
+let sealed = store.get('pkm-sealed', []), slPicked = null, slTimer = null;
+const SEALED_RE = /booster|box|elite trainer|\bETB\b|tin\b|blister|collection|bundle|display|pack|deck|case|kollektion|premium|binder|build & battle|starter|upc/i;
+function sealedSave(){
+  store.set('pkm-sealed', sealed); renderSealed();
+  clearTimeout(slTimer); slTimer = setTimeout(() => { try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('sealed').set({ items: sealed, t: Date.now() }); } catch {} }, 1500);
+}
+async function sealedFromAccount(){
+  try {
+    const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('sealed').get();
+    const items = d.exists && d.data().items || [];
+    const map = new Map(items.map(x => [x.uid, x]));
+    sealed.forEach(x => { const r = map.get(x.uid); if (!r || (x.updated || 0) > (r.updated || 0)) map.set(x.uid, x); });
+    sealed = [...map.values()]; store.set('pkm-sealed', sealed);
+    if (sealed.length !== items.length) sealedSave(); else renderSealed();
+  } catch {}
+}
+function slType(n){ const t = String(n || ''); return /elite trainer|\bETB\b/i.test(t) ? 'ETB' : /booster box|display/i.test(t) ? 'Display' : /bundle/i.test(t) ? 'Bundle' : /blister/i.test(t) ? 'Blister' : /\btin\b/i.test(t) ? 'Tin' : /booster pack|booster$/i.test(t) ? 'Booster' : /collection|kollektion|box/i.test(t) ? 'Box' : /deck/i.test(t) ? 'Deck' : 'Sealed'; }
+async function slPrice(x){
+  const pr = (x.cardmarket && x.cardmarket.prices) || [];
+  const ok = q => q && [q.trend, q.avg30, q.avg, q.low].some(v => typeof v === 'number' && v > 0);
+  const b = pr.find(q => ok(q) && q.variant_type === 'normal') || pr.find(ok);
+  if (b){ const ref = b.avg30 || b.avg; let t = b.trend || ref || b.low; if (t && ref && (t < ref / 4 || t > ref * 4)) t = ref; return { price: t, src: 'cm' }; }
+  const tp = (x.tcgplayer && x.tcgplayer.prices) || [], q = tp.find(p => (p.market_price || p.mid_price) > 0);
+  if (q){ const fx = await getUsdEur(); return { price: Math.round((q.market_price || q.mid_price) * fx * 100) / 100, src: 'tcp' }; }
+  return { price: null, src: null };
+}
+const slImgOf = x => { const i = x.images || (x.card_info && x.card_info.images) || x.image || (x.card_info && x.card_info.image); const u = typeof i === 'string' ? i : i && (i.small || i.medium || i.large || i.url || (Array.isArray(i) ? i[0] : '')); return typeof u === 'string' && /^https:\/\//.test(u) ? u : ''; };
+async function slSearch(){
+  const q = $('slQ').value.trim(); if (!q) return;
+  if (!pwOn()){ $('slMsg').textContent = 'Für die Suche brauchst du einen PokéWallet-Schlüssel (Scan → Einstellungen). Oder trag das Produkt selbst ein.'; return; }
+  $('slMsg').textContent = 'Suche …'; $('slRes').innerHTML = ''; $('slForm').hidden = true;
+  try {
+    const d = await pwFetch('/search?q=' + encodeURIComponent(q) + '&limit=40');
+    let res = (d.results || []).filter(x => { const ci = x.card_info || {}; return (ci.product_type && ci.product_type !== 'card') || (!ci.card_number && SEALED_RE.test(ci.name || '')); });
+    if (!res.length) res = (d.results || []).filter(x => SEALED_RE.test((x.card_info || {}).name || ''));
+    if (!res.length){ $('slMsg').textContent = 'Nichts gefunden. Probier es auf Englisch, z. B. „Flashfire Booster Box“ – oder trag es selbst ein.'; return; }
+    const rows = await Promise.all(res.slice(0, 15).map(async x => Object.assign({ x }, await slPrice(x))));
+    slCands = rows;
+    $('slMsg').textContent = rows.length + ' Treffer – tippe auf dein Produkt.';
+    $('slRes').innerHTML = rows.map((r, i) => { const ci = r.x.card_info || {}, img = slImgOf(r.x); return '<button data-i="' + i + '"><div class="slimg">' + (img ? '<img loading="lazy" alt="" src="' + esc(img) + '">' : esc(slType(ci.name))) + '</div><div><b>' + esc(ci.name || '?') + '</b><small>' + esc(ci.set_name || '') + '</small></div><strong>' + (r.price != null ? esc(eur(r.price)) : '–') + '</strong></button>'; }).join('');
+  } catch (e) { $('slMsg').textContent = (e.message || String(e)) + ' – oder trag es selbst ein.'; }
+}
+let slCands = [];
+function slPick(r){
+  slPicked = r;
+  const ci = r ? (r.x.card_info || {}) : null;
+  $('slPick').textContent = r ? (ci.name + (ci.set_name ? ' · ' + ci.set_name : '') + (r.price != null ? ' · ' + eur(r.price) : '')) : 'Eigenes Produkt';
+  $('slManW').hidden = !!(r && r.price != null);
+  $('slForm').hidden = false; $('slQty').value = 1; $('slBuy').value = ''; $('slMan').value = '';
+  if (!r){ $('slPick').textContent = ''; const n = prompt('Name des Produkts (z. B. „Flammenmeer Display“):', $('slQ').value.trim()); if (!n){ $('slForm').hidden = true; return; } slPicked = { manualName: n }; $('slPick').textContent = n; $('slManW').hidden = false; }
+  $('slForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function slAdd(){
+  const r = slPicked; if (!r) return;
+  const qty = Math.max(1, parseInt($('slQty').value, 10) || 1), buy = parseFloat(String($('slBuy').value).replace(',', '.')), man = parseFloat(String($('slMan').value).replace(',', '.'));
+  const ci = r.x ? (r.x.card_info || {}) : {};
+  const it = { uid: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pw: r.x ? (r.x.id || '') : '', name: r.manualName || ci.name || 'Produkt', set: ci.set_name || '', type: slType(r.manualName || ci.name), lang: $('slLang').value || 'de', qty,
+    buy: isFinite(buy) && buy > 0 ? buy : null, price: r.price != null ? r.price : (isFinite(man) ? man : null), src: r.price != null ? r.src : 'manual', img: r.x ? slImgOf(r.x) : '', added: Date.now(), updated: Date.now() };
+  sealed.push(it); sealedSave();
+  $('slForm').hidden = true; $('slRes').innerHTML = ''; slPicked = null;
+  $('slMsg').textContent = '✓ ' + it.name + ' hinzugefügt.';
+}
+function renderSealed(){
+  const val = sealed.reduce((a, x) => a + (x.price || 0) * x.qty, 0), cnt = sealed.reduce((a, x) => a + x.qty, 0);
+  const wb = sealed.filter(x => x.buy != null), buy = wb.reduce((a, x) => a + x.buy * x.qty, 0), now = wb.reduce((a, x) => a + (x.price || 0) * x.qty, 0);
+  $('slVal').textContent = eur0(val); $('slCnt').textContent = cnt;
+  $('slGain').textContent = wb.length ? ((now - buy) > 0.004 ? '+' : '') + eur0(now - buy) : '–'; $('slGain').className = wb.length ? sgn(now - buy) : '';
+  $('slGainP').textContent = wb.length && buy ? pctS((now - buy) / buy * 100) + ' (mit Kaufpreis)' : 'Kaufpreis eintragen';
+  $('slLang').innerHTML || ($('slLang').innerHTML = LANGS.map(([c, n]) => '<option value="' + c + '">' + esc(n) + '</option>').join(''), $('slLang').value = L[lastLang] ? lastLang : 'de');
+  const rows = sealed.slice().sort((a, b) => (b.price || 0) * b.qty - (a.price || 0) * a.qty);
+  $('slList').innerHTML = rows.length ? rows.map(x => {
+    const g = x.buy != null && x.price != null ? (x.price - x.buy) * x.qty : null;
+    return '<div class="slitem" data-u="' + esc(x.uid) + '"><div class="slimg">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img) + '">' : esc(x.type)) + '</div>' +
+      '<div><b>' + esc(x.name) + '</b><small>' + esc([x.set, (L[x.lang] || {}).s || x.lang, x.type].filter(Boolean).join(' · ')) + (x.buy != null ? ' · gekauft ' + esc(eur(x.buy)) : '') + '</small>' + (g != null ? '<small class="' + sgn(g) + '" style="font-weight:700">' + esc(eurS(g)) + '</small>' : '') + '</div>' +
+      '<div class="r"><button class="lnk" data-a="val" style="min-height:0;border:0;background:none;padding:0;font:inherit;cursor:pointer" aria-label="Wert ändern"><strong>' + (x.price != null ? esc(eur(x.price * x.qty)) : '–') + '</strong></button><small>' + x.qty + '× ' + (x.price != null ? esc(eur(x.price)) : '') + (x.src === 'manual' ? ' (eigener Wert)' : x.src === 'tcp' ? ' (US)' : '') + '</small>' +
+      '<div class="ops"><button data-a="-" aria-label="Eins weniger">−</button><button data-a="+" aria-label="Eins mehr">+</button><button data-a="x" aria-label="Entfernen">✕</button></div></div></div>';
+  }).join('') : '<p class="empty">Noch keine Sealed-Produkte – such oben nach deinem ersten Display oder deiner ETB.</p>';
+}
+$('slGo').onclick = slSearch;
+$('slQ').addEventListener('keydown', e => { if (e.key === 'Enter') slSearch(); });
+$('slRes').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) slPick(slCands[+b.dataset.i]); });
+$('slManual').onclick = () => slPick(null);
+$('slAdd').onclick = slAdd;
+$('slList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'), row = e.target.closest('.slitem'); if (!b || !row) return;
+  const x = sealed.find(y => y.uid === row.dataset.u); if (!x) return;
+  const a = b.dataset.a;
+  if (a === '+') x.qty++;
+  else if (a === '-'){ if (x.qty > 1) x.qty--; else return confirmBox(x.name + ' entfernen?', () => { sealed = sealed.filter(y => y !== x); sealedSave(); }); }
+  else if (a === 'x') return confirmBox(x.name + ' entfernen?', () => { sealed = sealed.filter(y => y !== x); sealedSave(); });
+  else if (a === 'val'){ const v = prompt('Wert je Stück in € (leer lassen = automatischer Preis):', x.src === 'manual' && x.price != null ? String(x.price).replace('.', ',') : ''); if (v === null) return; const n = parseFloat(v.replace(',', '.')); if (isFinite(n) && n >= 0){ x.price = n; x.src = 'manual'; } else if (x.pw){ x.src = 'cm'; slRefreshOne(x).then(sealedSave); } }
+  x.updated = Date.now(); sealedSave();
+});
+async function slRefreshOne(x){
+  if (!x.pw || x.src === 'manual' || !pwOn()) return;
+  try { const d = await pwFetch('/search?q=' + encodeURIComponent(x.name) + '&limit=20'); const m = (d.results || []).find(y => y.id === x.pw) || (d.results || []).find(y => (y.card_info || {}).name === x.name && (y.card_info || {}).set_name === x.set); if (m){ const p = await slPrice(m); if (p.price != null){ x.price = p.price; x.src = p.src; x.updated = Date.now(); } } } catch (e) { $('slMsg').textContent = e.message || String(e); }
+}
+$('slRefresh').onclick = async () => {
+  const b = $('slRefresh'); b.disabled = true; let k = 0;
+  for (const x of sealed){ if (x.pw && x.src !== 'manual'){ b.textContent = 'Aktualisiere … ' + (++k); await slRefreshOne(x); } }
+  b.disabled = false; b.textContent = 'Sealed-Preise aktualisieren'; sealedSave(); $('slMsg').textContent = 'Preise aktualisiert (' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ').';
+};
+
+/* ---------- Set-Übersicht: alle Sets mit Logo und Fortschritt ---------- */
+let sIdx = null, sLoading = null;
+window.lgErr = img => { if (img.dataset.alt){ const a = img.dataset.alt; img.dataset.alt = ''; img.src = a; return; } const sp = document.createElement('span'); sp.textContent = img.dataset.t || ''; img.replaceWith(sp); };
+async function loadSetIndex(){
+  const cached = store.get('pkm-setidx', null);
+  if (cached && Date.now() - cached.t < 3 * 864e5) return cached.d;
+  const [en, de, ser] = await Promise.all([api('sets', 'en'), api('sets', 'de').catch(() => []), api('series', 'en')]);
+  const deName = new Map((de || []).map(x => [x.id, x.name]));
+  const series = (ser || []).filter(x => x.id !== 'tcgp');
+  const det = await Promise.all(series.map(x => api('series/' + encodeURIComponent(x.id), 'en').catch(() => null)));
+  const serOf = {}, ord = {};
+  det.forEach((d, i) => (d && d.sets || []).forEach((st, j) => { serOf[st.id] = series[i].name; ord[st.id] = i * 1000 + j; }));
+  const d = (en || []).filter(x => !isPocketSet(x.id) && serOf[x.id]).map(x => ({ id: x.id, name: deName.get(x.id) || x.name, en: x.name, logo: x.logo || '', symbol: x.symbol || '', off: (x.cardCount && (x.cardCount.official || x.cardCount.total)) || 0, total: (x.cardCount && x.cardCount.total) || 0, ser: serOf[x.id], ord: ord[x.id] }));
+  store.set('pkm-setidx', { t: Date.now(), d });
+  return d;
+}
+async function openSets(){
+  if (!sIdx){
+    $('sInfo').textContent = 'Lade alle Sets …';
+    try { sIdx = await (sLoading || (sLoading = loadSetIndex())); } catch (e) { sLoading = null; $('sInfo').textContent = 'Sets konnten nicht geladen werden: ' + (e.message || e); return; }
+  }
+  renderSets();
+}
+async function addForeignSets(){
+  /* Sets, die es nur in anderen Sprachen gibt (z. B. japanische SV2a), aus der Sammlung ergänzen */
+  const known = new Set(sIdx.map(x => x.id)), extra = new Map();
+  col.forEach(x => { if (x.setId && !known.has(x.setId) && !extra.has(x.setId)) extra.set(x.setId, x.lang || 'ja'); });
+  for (const [sid, lang] of extra){
+    try {
+      let d = await api('sets/' + encodeURIComponent(sid), lang); if (!d && isAsia(lang)) for (const al of ASIA_ALT[lang]){ d = await api('sets/' + encodeURIComponent(sid), al).catch(() => null); if (d) break; }
+      sIdx.push({ id: sid, name: d ? d.name : sid, en: '', logo: (d && d.logo) || '', symbol: (d && d.symbol) || '', off: d && d.cardCount ? (d.cardCount.official || d.cardCount.total) : 0, total: d && d.cardCount ? d.cardCount.total : 0, ser: 'Asiatische Sets', ord: 99000 + sIdx.length, lang });
+    } catch {}
+  }
+  if (extra.size) renderSets(true);
+}
+function setStats(){
+  const st = {};
+  col.forEach(x => {
+    const sid = x.setId || setOf(x.id); if (!sid) return;
+    const o = st[sid] || (st[sid] = { ids: new Set(), sec: new Set(), val: 0, langs: {} });
+    const s0 = sIdx && sIdx.find(y => y.id === sid), n = parseInt(String(x.num || '').replace(/\D/g, ''), 10);
+    (s0 && s0.off && /^\d+$/.test(String(x.num || '').replace(/^0+(?=\d)/, '')) && n > s0.off ? o.sec : o.ids).add(x.id);
+    o.val += (itemPrice(x) || 0) * x.qty; o.langs[x.lang || 'de'] = (o.langs[x.lang || 'de'] || 0) + x.qty;
+  });
+  return st;
+}
+let sForeignDone = false;
+function renderSets(skipForeign){
+  if (!sIdx) return;
+  if (!skipForeign && !sForeignDone){ sForeignDone = true; addForeignSets(); }
+  const st = setStats(), mine = $('sMine').checked, q = norm($('sSearch').value), sort = $('sSort').value;
+  let rows = sIdx.map(x => { const o = st[x.id]; const have = o ? o.ids.size : 0; return Object.assign({}, x, { have, sec: o ? o.sec.size : 0, val: o ? o.val : 0, pct: x.off ? Math.min(100, have / x.off * 100) : 0, lang: x.lang || (o ? Object.entries(o.langs).sort((a, b) => b[1] - a[1])[0][0] : lastLang) }); })
+    .filter(x => (!mine || x.have || x.sec) && (!q || norm(x.name + ' ' + x.en + ' ' + x.ser).includes(q)));
+  const cmp = sort === 'old' ? (a, b) => a.ord - b.ord : sort === 'prog' ? (a, b) => b.pct - a.pct || b.val - a.val : sort === 'val' ? (a, b) => b.val - a.val : (a, b) => b.ord - a.ord;
+  rows.sort(cmp);
+  const mineN = sIdx.filter(x => st[x.id]).length, full = rows.filter(x => x.off && x.have >= x.off).length;
+  $('sInfo').textContent = (mine ? rows.length + ' Sets, in denen du Karten hast' : rows.length + ' Sets') + (full ? ' · ' + full + ' komplett' : '') + (mine ? '' : ' · in ' + mineN + ' davon hast du Karten') + '. Tippe auf ein Set, um alle Karten zu sehen.';
+  const grouped = sort === 'new' || sort === 'old';
+  let html = '', last = null;
+  rows.forEach(x => {
+    if (grouped && x.ser !== last){ last = x.ser; const g = rows.filter(y => y.ser === x.ser); html += '<h2 class="ser"><span>' + esc(x.ser) + '</span><span>' + esc(eur(g.reduce((a, y) => a + y.val, 0))) + '</span></h2>'; }
+    const tx = esc(x.id.length <= 6 ? x.id.toUpperCase() : x.name);
+    const lg = x.logo ? '<img loading="lazy" alt="" src="' + esc(x.logo + '.webp') + '" data-alt="' + esc(x.logo + '.png') + '" data-t="' + tx + '" onerror="lgErr(this)">' : x.symbol ? '<img class="sym" loading="lazy" alt="" src="' + esc(x.symbol + '.png') + '" data-t="' + tx + '" onerror="lgErr(this)">' : '<span>' + tx + '</span>';
+    const done = x.off && x.have >= x.off;
+    html += '<button class="srow" data-s="' + esc(x.id) + '" data-l="' + esc(x.lang) + '" aria-label="' + esc(x.name + ': ' + x.have + ' von ' + x.off + ' Karten') + '"><div class="lg">' + lg + '</div><div><b>' + esc(x.name) + '</b>' +
+      '<div class="bar3"><i class="' + (done ? 'full' : '') + '" style="width:' + x.pct.toFixed(1) + '%"></i></div>' +
+      '<small><span>' + (done ? '<span class="sdone">✓ komplett</span> · ' : '') + x.have + '/' + (x.off || '?') + (x.sec ? ' +' + x.sec + ' Secret' : '') + ' · ' + Math.round(x.pct) + ' %</span><strong>' + (x.val ? esc(eur(x.val)) : '') + '</strong></small></div></button>';
+  });
+  $('sList').innerHTML = html || '<p class="empty">' + (mine ? 'Noch keine Karten – scanne deine erste Karte!' : 'Kein Set passt zur Suche.') + '</p>';
+}
+$('sList').addEventListener('click', e => { const b = e.target.closest('.srow'); if (b) openSet(b.dataset.s, b.dataset.l); });
+$('sSort').value = store.get('pkm-ssort', 'new');
+$('sSort').onchange = () => { store.set('pkm-ssort', $('sSort').value); renderSets(true); };
+$('sMine').checked = store.get('pkm-smine', true);
+$('sMine').onchange = () => { store.set('pkm-smine', $('sMine').checked); renderSets(true); };
+$('sSearch').oninput = () => renderSets(true);
 
 /* ---------- Checkliste: Sammelziel pro Ära, z. B. alle EX-, Mega- und BREAK-Karten der XY-Ära ---------- */
 const GOAL_TYPES = [['EX', 'EX', /(^|[ -])EX$/], ['MEGA', 'Mega', /^(M|Mega)[ -].*\b(EX|ex|GX)$/], ['BREAK', 'BREAK', / BREAK$/], ['GX', 'GX', /[ -]GX$/], ['V', 'V', / V$/], ['VMAX', 'VMAX', / VMAX$/], ['VSTAR', 'VSTAR', / VSTAR$/],
@@ -2385,7 +2661,7 @@ async function onUser(u){
   col = [...map.values()];
   synced = new Map(remote.map(x => [x.uid, sj(x)]));
   store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
-  aiFromAccount(); pwFromAccount(); histFromAccount(); goalFromAccount(); pricesFromAccount();
+  aiFromAccount(); pwFromAccount(); histFromAccount(); goalFromAccount(); pricesFromAccount(); sealedFromAccount();
   const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
   if (!push(okMsg)) setSync(okMsg);
   fbUnsub = cardsRef().onSnapshot(s => {
