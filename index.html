@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 3.1 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 3.2 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.1</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.2</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -285,7 +285,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 3.1</p>
+  <p class="small">Kartenscanner Version 3.2</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -350,6 +350,9 @@ const LANGS = [
 const L = Object.fromEntries(LANGS.map(([c, n, s, o, w]) => [c, { n, s, o, w: !!w }]));
 const AUTO_ORDER = ['de', 'en', 'fr', 'it', 'es', 'pt', 'nl', 'pl'];
 const isWest = l => !!(L[l] && L[l].w);
+/* Asiatische Ausgaben nutzen dieselben Set-Kürzel (SV2a, S12a …). Fehlt eine Karte, ein Bild oder ein Preis in einer Sprache, hilft die Schwester-Ausgabe */
+const ASIA_ALT = { ja: ['zh-tw', 'th', 'id'], ko: ['ja', 'zh-tw'], 'zh-tw': ['ja', 'th'], 'zh-cn': ['ja', 'zh-tw'], th: ['ja', 'zh-tw'], id: ['ja', 'zh-tw'] };
+const isAsia = l => !!ASIA_ALT[l];
 
 const store = {
   get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -423,7 +426,8 @@ function pwPricing(c){
         /* PokéWallet schreibt die Nummer als „107/106“ oder „003/132“ */
         if (!x.cardmarket || String(ci.card_number || '').split('/')[0].trim().replace(/^0+(?=\d)/, '').toUpperCase() !== num.toUpperCase()) continue;
         const nm = String(ci.clean_name || ci.name || '').replace(/\(.*?\)/g, ' ');
-        const sc = nameScore(en, nm) + (setName && ci.set_name ? 0.5 * nameScore(setName, ci.set_name) : 0) + (ci.set_code && setId && ci.set_code.toLowerCase() === setId.toLowerCase() ? 0.8 : 0);
+        const sc = nameScore(en, nm) + (setName && ci.set_name ? 0.5 * nameScore(setName, ci.set_name) : 0) + (ci.set_code && setId && ci.set_code.toLowerCase() === setId.toLowerCase() ? 0.8 : 0)
+          + (setId && ci.set_name && String(ci.set_name).toLowerCase().startsWith(setId.toLowerCase() + ':') ? 0.8 : 0);
         if (sc > bs && pwToCM(x)){ bs = sc; best = x; }
       }
       if (best && bs >= 0.8) return pwToCM(best);
@@ -461,12 +465,14 @@ async function enrich(c, l){
     } catch {}
   }
   if (c._lang === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; }
+  if (isAsia(c._lang) && (!safeImg(c.image) || !hasCM(c))) await asiaFill([c], c._lang);
   if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(c._lang) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; }
   return c;
 }
 async function getCard(id, l){
   let c = await api('cards/' + encodeURIComponent(id), l);
   if (!c && isWest(l) && l !== 'en') c = await api('cards/' + encodeURIComponent(id), 'en');
+  if (!c && isAsia(l)) for (const al of ASIA_ALT[l]){ try { c = await api('cards/' + encodeURIComponent(id), al); } catch {} if (c){ c._via = al; break; } }
   if (!c) return null;
   c._lang = l;
   return enrich(c, l);
@@ -548,7 +554,53 @@ function parseNumber(text){
 }
 
 /* ---------- Lookup ---------- */
-async function findByNumber(num, total, l){
+/* Ergänzt fehlende Bilder (für den Bildvergleich) und Preise aus der Schwester-Ausgabe mit gleicher Karten-ID */
+async function asiaFill(cards, l){
+  const need = cards.filter(c => c && (!safeImg(c.image) || !hasCM(c)));
+  await mapLimit(need, 6, async c => {
+    for (const al of (ASIA_ALT[c._via ? 'ja' : (c._lang || l)] || ASIA_ALT[l] || [])){
+      if (safeImg(c.image) && hasCM(c)) break;
+      if (al === c._via) continue;
+      let a = null; try { a = await api('cards/' + encodeURIComponent(c.id), al); } catch {}
+      if (!a) continue;
+      if (!safeImg(c.image) && safeImg(a.image)) c.image = a.image;
+      if (!hasCM(c) && a.pricing && a.pricing.cardmarket) c.pricing = a.pricing;
+    }
+  });
+  return cards;
+}
+/* Direkt über das aufgedruckte Set-Kürzel (japanische/asiatische Karten: unten links, z. B. „SV2a“) */
+async function findAsiaByCode(code, num, l){
+  const c0 = String(code || '').replace(/[\s\u3000]/g, '').toLowerCase();
+  if (!c0 || !num || !/\d/.test(num)) return null;
+  const n = parseInt(num.replace(/\D/g, ''), 10), pre = num.replace(/\d+$/, '');
+  const vars = [...new Set([num, pre + n, pre + String(n).padStart(3, '0'), pre + String(n).padStart(2, '0')])];
+  for (const lg of [l, ...(ASIA_ALT[l] || [])]){
+    let sets = []; try { sets = await getSets(lg); } catch { continue; }
+    const st = sets.find(x => x.id.toLowerCase() === c0);
+    if (!st) continue;
+    for (const v of vars){
+      let c = null; try { c = await api('sets/' + encodeURIComponent(st.id) + '/' + encodeURIComponent(v), lg); } catch {}
+      if (c && c.id){ c._lang = l; if (lg !== l) c._via = lg; await asiaFill([c], l); return c; }
+    }
+  }
+  return null;
+}
+/* Asiatische Karte per Pokédex-Nummer finden (Name auf Englisch → Pokédex-Nr. → alle asiatischen Ausgaben) */
+async function asiaByDex(nameEn, l){
+  if (!nameEn) return [];
+  let en = []; try { en = ((await api('cards?name=' + encodeURIComponent(nameEn), 'en')) || []).filter(realCard); } catch {}
+  const nq = norm(nameEn), probe = en.find(c => norm(c.name) === nq) || en[0];
+  if (!probe) return [];
+  let dex = []; try { const f = await api('cards/' + encodeURIComponent(probe.id), 'en'); dex = (f && f.dexId) || []; } catch {}
+  if (!dex.length) return [];
+  for (const lg of [l, ...(ASIA_ALT[l] || [])]){
+    let list = []; try { list = ((await api('cards?dexId=eq:' + dex[0], lg)) || []).filter(realCard); } catch {}
+    if (list.length) return list.map(c => Object.assign(c, { _lang: l }, lg !== l ? { _via: lg } : {}));
+  }
+  return [];
+}
+async function findByNumber(num, total, l, noAlt){
   const out = [], want = l;
   const totalN = /^\d+$/.test(total) ? parseInt(total, 10) : null;
   if (totalN){
@@ -556,7 +608,8 @@ async function findByNumber(num, total, l){
     if (!sets.length && isWest(l) && l !== 'en'){ l = 'en'; sets = await getSets('en'); }
     let cands = sets.filter(s => s.cardCount && s.cardCount.official === totalN);
     if (!cands.length) cands = sets.filter(s => s.cardCount && s.cardCount.total === totalN);
-    cands = cands.slice().reverse().slice(0, 14);
+    /* Asiatische Set-Listen sind nicht nach Datum sortiert: dort alle passenden Sets prüfen */
+    cands = cands.slice().reverse().slice(0, isAsia(l) ? 45 : 14);
     const n = parseInt(num.replace(/\D/g, ''), 10);
     const pre = num.replace(/\d+$/, '');
     const vars = [...new Set([num, pre + n, pre + String(n).padStart(3, '0'), pre + String(n).padStart(2, '0')])];
@@ -567,6 +620,14 @@ async function findByNumber(num, total, l){
       return null;
     }));
     res.forEach(c => c && out.push(c));
+    /* z. B. Koreanisch: Sets sind gelistet, Karten fehlen in der Datenbank – dann die japanische Ausgabe (gleiche Nummern) nehmen */
+    if (!out.length && isAsia(want) && !noAlt){
+      for (const al of ASIA_ALT[want]){
+        let r2 = []; try { r2 = await findByNumber(num, total, al, true); } catch {}
+        if (r2.length){ r2.forEach(c => { c._lang = want; c._via = al; out.push(c); }); break; }
+      }
+    }
+    if (isAsia(want) && !noAlt) await asiaFill(out, want);
   } else {
     const list = (await api('cards?localId=eq:' + encodeURIComponent(num), l) || []).filter(realCard);
     const ful = await Promise.all(list.slice(0, 12).map(b => api('cards/' + encodeURIComponent(b.id), l).catch(() => null)));
@@ -940,7 +1001,7 @@ async function claude(model, content, maxTokens){
   return (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
 }
 const AI_PROMPT = `You identify Pokémon TCG cards from a photo. Read what is PRINTED on the card. Reply with ONLY a JSON object, no other text:
-{"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050","total":"number after the slash, empty if none","set_code":"printed set/regulation code near the number if visible, e.g. SVI, PAL, sv2a","set_name":"English name of the set/expansion if you know it, else empty","hp":"HP number printed top right, empty for trainers/energy","illustrator":"illustrator name after Illus., empty if unreadable","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
+{"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050 (NOT the Pokédex number)","total":"number after the slash, empty if none","set_code":"printed set code if visible: western cards e.g. SVI, PAL (next to EN/DE); Japanese/Korean/Chinese/Thai cards print it bottom-left as a small code like SV2a, S12a, SM12a, M1L, SV-P – copy it exactly","set_name":"English name of the set/expansion if you know it, else empty","hp":"HP number printed top right, empty for trainers/energy","illustrator":"illustrator name after Illus., empty if unreadable","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
 If the image shows no Pokémon card, return {"is_card":false}. If a field is unreadable, use an empty string; never guess the number.`;
 function jpegB64(src){
   const s = Math.min(1, 1100 / src.height), c = document.createElement('canvas');
@@ -960,8 +1021,69 @@ async function aiRead(src, model){
 }
 const LANG_NAMES = { english: 'en', englisch: 'en', german: 'de', deutsch: 'de', french: 'fr', 'français': 'fr', francais: 'fr', italian: 'it', spanish: 'es', portuguese: 'pt', dutch: 'nl', polish: 'pl', russian: 'ru', japanese: 'ja', korean: 'ko', 'chinese (traditional)': 'zh-tw', 'traditional chinese': 'zh-tw', 'chinese (simplified)': 'zh-cn', 'simplified chinese': 'zh-cn', chinese: 'zh-tw', thai: 'th', indonesian: 'id' };
 const langCode = v => { const k = String(v || '').trim().toLowerCase(); return L[k] ? k : (LANG_NAMES[k] || null); };
-async function aiMatch(r, say){
-  const lang = langCode(r.language) || (ASIAN_RE.test(r.name || '') ? 'ja' : 'en');
+/* Asiatische Karten: Set-Kürzel → Nummer/Gesamtzahl → Pokédex-Nummer, jeweils mit Schwester-Ausgaben und Bildvergleich */
+async function aiMatchAsia(r, lang, say, src){
+  const num = String(r.number || '').replace(/\s/g, '').toUpperCase(), total = String(r.total || '').replace(/\s/g, '').toUpperCase();
+  const nN = parseInt(num.replace(/\D/g, ''), 10);
+  const tag = c => { c._lang = lang; if (r.name_en) c._en = c._en || r.name_en; if (c._via && r.name && scriptLangs(r.name)[0] === lang) c._printed = r.name; return c; };
+  const nm = c => (c._via ? 0.5 : nameScore(c.name, r.name || ''));
+  /* 1. Aufgedrucktes Set-Kürzel (sicherster Weg) */
+  if (r.set_code && num){
+    say('KI: ' + (r.name || '?') + ' · Set ' + r.set_code + ' Nr. ' + num + ' …');
+    const c = await findAsiaByCode(r.set_code, num, lang);
+    if (c){
+      const v = src ? await looksLike(c, src) : null;
+      if ((v == null || v >= 0.45) && (c._via || !r.name || nameScore(c.name, r.name) >= 0.4 || (v != null && v >= 0.6))) return { type: 'card', card: tag(c), others: [c], variant: r.variant === 'reverse' ? 'holo' : 'normal', note: c._via ? 'Daten der ' + L[c._via].n.toLowerCase().replace(/isch.*$/, 'ischen') + ' Ausgabe' : '' };
+    }
+  }
+  /* 2. Nummer + Gesamtzahl über alle passenden Sets */
+  let cands = [];
+  if (num && total && /\d/.test(num) && /^\d+$/.test(total)){
+    say('KI: ' + (r.name || '?') + ' ' + num + '/' + total + ' – suche Set …');
+    cands = await findByNumber(num, total, lang);
+  }
+  /* 3. Ohne Treffer: Name in der Kartensprache, sonst Pokédex-Nummer über den englischen Namen */
+  if (!cands.length){
+    say('KI: ' + (r.name || r.name_en || '?') + ' – suche nach Name …');
+    let list = r.name ? await findByName([r.name], [lang]) : [];
+    if (!list.length) list = await asiaByDex(r.name_en, lang);
+    if (nN) { const same = list.filter(c => parseInt(c.localId, 10) === nN); if (same.length) list = same; }
+    if (!list.length) return null;
+    /* volle Kartendaten ohne Preisabfrage (Preis kommt erst für die gewählte Karte) */
+    const full = await Promise.all(list.slice(0, 40).map(async b => {
+      for (const lg of [b._via || lang, ...(ASIA_ALT[lang] || [])]){ let c = null; try { c = await api('cards/' + encodeURIComponent(b.id), lg); } catch {} if (c){ if (lg !== lang) c._via = lg; return c; } }
+      return null;
+    }));
+    cands = full.filter(Boolean);
+    await asiaFill(cands, lang);
+    if (total && /^\d+$/.test(total)){ const t = cands.filter(c => c.set && c.set.cardCount && c.set.cardCount.official === +total); if (t.length) cands = t; }
+  }
+  if (!cands.length) return null;
+  cands.forEach(tag);
+  if (cands.length > 1){ const n = await narrow(cands, { hp: parseInt(r.hp, 10) || null, illus: r.illustrator || null }, say); if (n.length) cands = n; }
+  if (cands.length === 1){
+    const v = src ? await looksLike(cands[0], src) : null;
+    if (v == null || v >= 0.45) return { type: 'card', card: cands[0], others: cands, variant: r.variant === 'reverse' ? 'holo' : 'normal', note: v == null && !safeImg(cands[0].image) ? 'kein Vergleichsbild – bitte prüfen' : '' };
+    return { type: 'cands', list: cands, title: 'Bitte prüfen – ist es diese Karte?' };
+  }
+  cands.sort((a, b) => nm(b) - nm(a));
+  /* Genau eine Karte trägt den gedruckten Namen (gleiche Sprache): die nehmen, wenn das Bild nicht widerspricht */
+  if (nm(cands[0]) >= 0.9 && nm(cands[1]) < 0.5){
+    const v = src ? await looksLike(cands[0], src) : null;
+    if (v == null || v >= 0.45) return { type: 'card', card: cands[0], others: cands, variant: r.variant === 'reverse' ? 'holo' : 'normal' };
+  }
+  if (src){ const v = await visualPick(cands, src, r.name || '', say); if (v.type === 'card'){ tag(v.card); v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; } return v; }
+  return { type: 'cands', list: cands, title: 'Mehrere Sets passen – welche ist es?' };
+}
+async function aiMatch(r, say, src){
+  let lang = langCode(r.language) || (ASIAN_RE.test(r.name || '') ? 'ja' : 'en');
+  /* Schrift des gedruckten Namens schlägt die KI-Sprachangabe (Hangul = Koreanisch, Kana = Japanisch …) */
+  const sl = r.name && ASIAN_RE.test(r.name) ? scriptLangs(r.name) : [];
+  if (sl.length && !sl.includes(lang) && sl[0] !== 'ru') lang = (lang === 'zh-cn' && sl.includes('zh-tw')) ? 'zh-cn' : sl[0];
+  if (isAsia(lang)){
+    /* keine Rückfall-Suche über englische Karten: die hätten falsches Set und falschen Preis */
+    return aiMatchAsia(r, lang, say, src);
+  }
   const num = String(r.number || '').replace(/\s/g, '').toUpperCase(), total = String(r.total || '').replace(/\s/g, '').toUpperCase();
   const score = (c, l) => nameScore(c.name, l === lang ? r.name : (r.name_en || r.name)) + (r.set_name && c.set ? 0.3 * nameScore(c.set.name, r.set_name) : 0);
   let cands = [];
@@ -1002,11 +1124,12 @@ async function aiAnalyze(src, say){
     say('KI liest die Karte' + (m === 'sonnet' && order.length > 1 ? ' (genauer) …' : ' …'));
     const r = await aiRead(src, AI_MODELS[m]);
     if (r.is_card === false) return { type: 'fail', msg: 'KI: keine Karte erkannt – nochmal fotografieren' };
-    let res = await aiMatch(r, say);
+    let res = await aiMatch(r, say, src);
     if (res && res.type === 'cands' && res.list.length > 1){ const v = await visualPick(res.list, src, r.name || r.name_en, say); if (v.type === 'card'){ v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; res = v; } else res = v; }
     if (res && res.type === 'card'){
       /* Sprache am gedruckten Namen gegenprüfen (westliche Karten) */
       const c = res.card;
+      if (c._printed){ c.name = c._printed; delete c._printed; }
       if (r.name && isWest(c._lang || 'en') && nameScore(c.name, r.name) < 0.75){
         try { const en = c._lang === 'en' ? c : await api('cards/' + encodeURIComponent(c.id), 'en'); if (en){ const b = await detectLang([en], r.name, say); if (b.card && b.score >= 0.75){ b.card.image = b.card.image || c.image; res.card = b.card; } } } catch {}
       }
@@ -1559,10 +1682,21 @@ async function openSet(setId, lang){
   $('setView').hidden = false; document.body.style.overflow = 'hidden'; $('svBack').focus();
   try {
     const [loc, en] = await Promise.all([api('sets/' + encodeURIComponent(setId), lang).catch(() => null), isWest(lang) && lang !== 'en' ? api('sets/' + encodeURIComponent(setId), 'en').catch(() => null) : Promise.resolve(null)]);
-    const base = (loc && loc.cards && loc.cards.length) ? loc : en;
+    let base = (loc && loc.cards && loc.cards.length) ? loc : en;
+    /* Asiatisch: fehlende Karten/Bilder aus der Schwester-Ausgabe (gleiches Set-Kürzel) */
+    if (isAsia(lang)){
+      for (const al of ASIA_ALT[lang]){
+        const need = !base || !base.cards || !base.cards.length || base.cards.some(c => !safeImg(c.image));
+        if (!need) break;
+        const alt = await api('sets/' + encodeURIComponent(setId), al).catch(() => null);
+        if (!alt || !alt.cards || !alt.cards.length) continue;
+        if (!base || !base.cards || !base.cards.length){ base = Object.assign({}, alt); base._asLoc = true; }
+        else { const m = new Map(alt.cards.map(c => [c.id, c.image])); base.cards = base.cards.map(c => c.image ? c : { ...c, image: m.get(c.id) }); }
+      }
+    }
     if (!base || !base.cards){ $('svTitle').textContent = 'Set nicht gefunden'; return; }
     const enMap = new Map(((en && en.cards) || []).map(c => [c.id, c]));
-    sv.lang = base === loc ? lang : 'en';
+    sv.lang = (base === loc || base._asLoc) ? lang : 'en';
     sv.name = base.name; sv.total = (base.cardCount && base.cardCount.official) || base.cards.length;
     sv.cards = base.cards.map(c => ({ ...c, image: c.image || (enMap.get(c.id) || {}).image }));
     $('svTitle').textContent = sv.name;
