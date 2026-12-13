@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pokémon Kartenscanner – Version 3.6 (13.12.2026) -->
+<!-- Pokémon Kartenscanner – Version 3.8 (13.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -40,7 +40,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.6</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>Kartenscanner <small style="font-size:13px;font-weight:600;opacity:.8">v3.8</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scannen</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -130,12 +130,14 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
     <label for="aiModel">Modell</label>
     <select id="aiModel">
-      <option value="auto">Automatisch – Haiku, bei Unsicherheit Sonnet</option>
+      <option value="auto">Automatisch – Haiku, Sonnet nur wenn nichts gefunden</option>
       <option value="haiku">Nur Haiku 5.5 (am günstigsten)</option>
       <option value="sonnet">Nur Sonnet 5.5 (am genauesten)</option>
     </select>
     <div class="acts"><button class="pri" id="aiSave">Speichern &amp; testen</button><button id="aiDel" hidden>Schlüssel löschen</button></div>
     <p class="small" id="aiMsg" aria-live="polite"></p>
+    <p class="small" id="aiCost"></p>
+    <p class="small">Richtwert: Haiku ≈ 0,03 Cent pro Karte, Sonnet ≈ 0,5–0,8 Cent pro Karte.</p>
   </details>
   <details class="ai" id="pwBox">
     <summary>Zweite Preisquelle (PokéWallet): <span id="pwState" class="aistate">aus</span></summary>
@@ -289,7 +291,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="status" id="colStatus" aria-live="polite"></p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">Kartenscanner Version 3.6</p>
+  <p class="small">Kartenscanner Version 3.8</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -595,6 +597,7 @@ async function ptcgPricing(c){
 }
 /* Fullarts/Secret Rares: TCGdex verknüpft sie teils mit dem Cardmarket-Produkt der normalen Karte gleichen Namens
    (z. B. Glurak-EX 100/106 und 12/106 → gleiche Produkt-ID). Dann ist der Preis falsch – PokéWallet unterscheidet die Versionen */
+const SPECIAL_RE = /([ -](EX|GX|ex|V|VMAX|VSTAR)|BREAK|LV\.X|★|☆)$/;
 const setBriefCache = new Map();
 const setBrief = sid => { if (!setBriefCache.has(sid)) setBriefCache.set(sid, api('sets/' + encodeURIComponent(sid), 'en').catch(() => null)); return setBriefCache.get(sid); };
 const cardEnCache = new Map();
@@ -606,6 +609,9 @@ async function cmAmbig(c){
   if (!sid || !en) return false;
   const st = await setBrief(sid); if (!st || !st.cards) return false;
   const same = st.cards.filter(x => x.id !== c.id && norm(x.name) === norm(en));
+  if (!same.length) return false;
+  /* Sonderkarten mit Namenszwilling im Set (normal + Fullart/Secret): immer prüfen */
+  if (SPECIAL_RE.test(en) || /Ultra|Secret|Rainbow|Full|Hyper|Special|Illustration|Shiny/i.test(c.rarity || '')) return true;
   for (const x of same){ const o = await cardEn(x.id); const ocm = o && o.pricing && o.pricing.cardmarket; if (ocm && ocm.idProduct === cm.idProduct) return true; }
   return false;
 }
@@ -1145,6 +1151,20 @@ async function partialCands(part, nameText, say){
 /* ---------- KI-Erkennung mit Claude (eigener API-Schlüssel, bleibt nur auf diesem Gerät) ---------- */
 let ai = store.get('pkm-ai', { key: '', model: 'auto' });
 const AI_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
+/* Kosten mitzählen (Listenpreise in US-Dollar je 1 Mio. Tokens: Eingabe / Ausgabe) */
+const AI_PRICE = { 'claude-haiku-5-5': [0.10, 0.50], 'claude-sonnet-5-5': [2, 10] };
+function aiCount(model, u){
+  if (!u) return;
+  const mon = new Date().toISOString().slice(0, 7), st = store.get('pkm-aiuse', {});
+  if (st.mon !== mon) Object.assign(st, { mon, calls: 0, cost: 0, sonnet: 0 });
+  const pr = AI_PRICE[model] || [2, 10], c = ((u.input_tokens || 0) * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6;
+  st.calls++; st.cost += c; if (/sonnet/.test(model)) st.sonnet += c;
+  store.set('pkm-aiuse', st); aiCostUi();
+}
+function aiCostUi(){
+  const st = store.get('pkm-aiuse', {}), mon = new Date().toISOString().slice(0, 7), el = $('aiCost'); if (!el) return;
+  el.textContent = st.mon === mon && st.calls ? 'Auf diesem Gerät diesen Monat: ' + st.calls + ' KI-Abfragen ≈ ' + (st.cost < 0.1 ? (st.cost * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' US-Cent' : st.cost.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })) + (st.sonnet ? ' (davon Sonnet ' + Math.round(st.sonnet / st.cost * 100) + ' %)' : '') + '. Genaue Zahlen: platform.claude.com → Kosten.' : '';
+}
 function aiOn(){ return !!(ai && ai.key); }
 function aiUi(){
   $('modeLine').textContent = aiOn() ? 'Erkennung: KI (Claude) aktiv' : 'Erkennung: einfache Texterkennung – für asiatische Karten und schwierige Fälle die KI-Erkennung aktivieren (unten)';
@@ -1153,6 +1173,7 @@ function aiUi(){
   $('aiModel').value = ai.model || 'auto';
   $('aiKey').value = ''; $('aiKey').placeholder = aiOn() ? 'Gespeichert: …' + ai.key.slice(-4) : 'sk-ant-…';
   $('aiDel').hidden = !aiOn();
+  aiCostUi();
 }
 async function claude(model, content, maxTokens){
   const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -1161,6 +1182,7 @@ async function claude(model, content, maxTokens){
     body: JSON.stringify({ model, max_tokens: maxTokens || 400, messages: [{ role: 'user', content }] })
   });
   const d = await r.json().catch(() => ({}));
+  if (r.ok) aiCount(model, d.usage);
   if (!r.ok){
     const m = (d.error && d.error.message) || ('HTTP ' + r.status);
     const e = new Error(r.status === 401 ? 'API-Schlüssel ungültig' : /credit|balance|billing/i.test(m) ? 'Kein Guthaben auf dem API-Konto' : r.status === 429 ? 'Zu viele Anfragen – kurz warten' : m);
@@ -1172,7 +1194,7 @@ const AI_PROMPT = `You identify Pokémon TCG cards from a photo. Read what is PR
 {"is_card":true|false,"name":"card name exactly as printed (original language and script)","name_en":"official English card name","language":"card language code: de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th,id","number":"collector number before the slash as printed, e.g. 025 or TG05 or SWSH050 (NOT the Pokédex number; old Japanese cards often have no collector number – then empty)","total":"number after the slash, empty if none","set_code":"printed set code if visible: western cards e.g. SVI, PAL (next to EN/DE); Japanese/Korean/Chinese/Thai cards print it bottom-left as a small code like SV2a, S12a, SM12a, M1L, SV-P – copy it exactly","set_name":"English name of the set/expansion if you know it, else empty","hp":"HP number printed top right, empty for trainers/energy","illustrator":"illustrator name after Illus., empty if unreadable","variant":"normal|holo|reverse (reverse = shiny foil pattern on the frame/background instead of the artwork)","confidence":0.0-1.0}
 If the image shows no Pokémon card, return {"is_card":false}. If a field is unreadable, use an empty string; never guess the number.`;
 function jpegB64(src){
-  const s = Math.min(1, 1100 / src.height), c = document.createElement('canvas');
+  const s = Math.min(1, 900 / src.height), c = document.createElement('canvas');
   c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
   c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
@@ -1329,6 +1351,8 @@ async function aiAnalyze(src, say){
       }
       return res;
     }
+    /* Auswahlliste reicht – Sonnet (20× teurer) nur, wenn Haiku gar nichts gefunden hat */
+    if (res && res.type === 'cands' && res.list.length) return res;
     last = res || last;
   }
   return last || { type: 'fail', msg: 'KI hat die Karte nicht in der Datenbank gefunden' };
@@ -2130,11 +2154,39 @@ async function openGoal(){
   else renderGoal();
 }
 const priceOfCard = c => { const p = cmPrices(c, 'normal') || cmPrices(c, 'holo'); return p ? (p.trend ?? p.avg30 ?? p.avg ?? p.low) : null; };
-async function loadGoal(){
+/* Preise, die über PokéWallet gefunden wurden, im Konto teilen (dann muss jedes Gerät sie nicht neu abfragen) */
+let pcTimer = null;
+function pcacheSave(){
+  store.set('pkm-pcache2', pcache);
+  clearTimeout(pcTimer); pcTimer = setTimeout(() => {
+    try { if (!fb || !fbUser) return; const m = {}; Object.entries(pcache).forEach(([k, v]) => { if (v && (v[2] === 'pw' || v[2] === 'none')) m[k.replace(/\./g, '_')] = [v[0], v[1], v[2]]; }); fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('prices').set({ m }); } catch {}
+  }, 3000);
+}
+async function pricesFromAccount(){
+  try {
+    const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('prices').get();
+    const m = d.exists && d.data().m || {};
+    Object.entries(m).forEach(([k, v]) => { const id = k.replace(/_/g, '.'); const cur = pcache[id]; if (!cur || (cur[2] !== 'pw' && v[2] === 'pw') || (v[1] > cur[1] && cur[2] !== 'cm')) pcache[id] = v; });
+    store.set('pkm-pcache2', pcache);
+    if (gCards && !$('viewGoal').hidden) loadGoal(true);
+  } catch {}
+}
+/* Automatische Preisrunden: solange die App offen ist, alle ~36 Minuten die nächsten 40 fehlenden Preise holen (PokéWallet erlaubt 100 pro Stunde) */
+let gAuto = null;
+function goalAutoNext(min){
+  clearTimeout(gAuto); gAuto = null;
+  if (!gCards || !pwOn()) return '';
+  const left = gCards.filter(g => g.price == null && (g.src === 'amb' || !pcache[g.id] || pcache[g.id][2] !== 'none')).length;
+  if (!left) return '';
+  gAuto = setTimeout(() => loadGoal(true), min * 60000);
+  const at = new Date(Date.now() + min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return ' Die App holt die restlichen ' + left + ' Preise automatisch nach – nächste Runde um ' + at + ' Uhr (solange die App offen ist, auf jedem Gerät).';
+}
+async function loadGoal(auto){
   if (gBusy) return; gBusy = true;
+  clearTimeout(gAuto);
   store.set('pkm-goal-set', true);
-  $('gSetup').open = false; goalSummary();
-  $('gMsg').textContent = 'Lade Sets …'; $('gGrid').innerHTML = '';
+  if (!auto){ $('gSetup').open = false; goalSummary(); $('gMsg').textContent = 'Lade Sets …'; $('gGrid').innerHTML = ''; }
   try {
     if (!goal.types.length) throw new Error('Bitte mindestens einen Kartentyp wählen.');
     const sets = (await seriesSets(goal.series)).filter(x => !goal.off.includes(x.id));
@@ -2142,7 +2194,7 @@ async function loadGoal(){
     const list = [];
     det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name)) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
     if (!list.length) throw new Error('Keine Karten gefunden – andere Typen oder Sets wählen.');
-    gCards = list; renderGoal();
+    gCards = list; if (!auto) renderGoal();
     /* Preise: aus dem Zwischenspeicher (1 Tag), sonst von TCGdex; was dort fehlt, portionsweise über PokéWallet (Zwischenspeicher 7 Tage) */
     const now = Date.now(), need = [];
     list.forEach(g => { const pc = pcache[g.id]; if (pc && now - pc[1] < (pc[2] === 'pw' ? 7 : 1) * PDAY){ g.price = pc[0]; g.src = pc[2]; g.pid = pc[3] || null; } else need.push(g); });
@@ -2152,15 +2204,15 @@ async function loadGoal(){
       if (++done % 20 === 0 || done === need.length){ $('gMsg').textContent = 'Lade Preise … ' + done + '/' + need.length; renderGoal(); }
     });
     /* Gleiche Cardmarket-Produkt-ID bei mehreren Karten eines Sets (Fullart/Normal): Preis unsicher → PokéWallet fragen */
-    const byProd = {};
-    list.forEach(g => { if (g.pid){ const k = g.setId + '|' + g.pid; (byProd[k] = byProd[k] || []).push(g.id); } });
-    const amb = new Set(Object.values(byProd).filter(a => a.length > 1).flat());
+    const byProd = {}, byName = {};
+    list.forEach(g => { if (g.pid){ const k = g.setId + '|' + g.pid; (byProd[k] = byProd[k] || []).push(g.id); } if (SPECIAL_RE.test(g.name)){ const k = g.setId + '|' + norm(g.name); (byName[k] = byName[k] || []).push(g.id); } });
+    const amb = new Set(Object.values(byProd).concat(Object.values(byName)).filter(a => a.length > 1).flat());
     list.forEach(g => { if (amb.has(g.id)){ const pc = pcache[g.id]; if (pc && pc[2] === 'pw' && now - pc[1] < 7 * PDAY){ g.price = pc[0]; g.src = 'pw'; } else { g.price = null; g.src = 'amb'; delete pcache[g.id]; } } });
-    store.set('pkm-pcache2', pcache); renderGoal();
+    pcacheSave(); renderGoal();
     const noP = list.filter(g => g.price == null && (!pcache[g.id] || pcache[g.id][2] !== 'none' || now - pcache[g.id][1] > 7 * PDAY));
     if (noP.length && pwOn()){
       noP.sort((a, b) => (b.src === 'amb') - (a.src === 'amb'));
-      const batch = noP.slice(0, 40); let k = 0;
+      const batch = noP.slice(0, 25); let k = 0;
       for (const g of batch){
         $('gMsg').textContent = 'Hole fehlende Preise über PokéWallet … ' + (++k) + '/' + batch.length + (noP.length > batch.length ? ' (Rest beim nächsten Laden – Abfragelimit)' : '');
         let c = full[g.id]; if (!c){ try { c = await api('cards/' + encodeURIComponent(g.id), 'en'); } catch {} }
@@ -2171,11 +2223,12 @@ async function loadGoal(){
         if (pr != null){ g.price = pr; g.src = 'pw'; pcache[g.id] = [pr, Date.now(), 'pw']; } else pcache[g.id] = [null, Date.now(), 'none'];
         if (pwLastError && /Limit/.test(pwLastError)) break;
       }
-      store.set('pkm-pcache2', pcache);
+      pcacheSave();
     }
     const miss = list.filter(g => g.price == null).length;
     const ambLeft = list.filter(g => g.src === 'amb' && g.price == null).length;
-    $('gMsg').textContent = (miss ? miss + (miss === 1 ? ' Karte' : ' Karten') + ' ohne Preis – sie stehen am Ende.' : '') + (ambLeft ? ' Bei ' + ambLeft + ' Fullarts/Secret Rares wird der Preis noch geprüft (PokéWallet, max. 100 Abfragen pro Stunde – später einfach nochmal „Checkliste laden“).' : '') + (miss && !pwOn() ? ' Mit einem PokéWallet-Schlüssel (Scannen → Einstellungen) findet die App mehr Preise.' : '');
+    $('gMsg').textContent = (miss ? miss + (miss === 1 ? ' Karte' : ' Karten') + ' ohne Preis – sie stehen am Ende.' : '') + (ambLeft ? ' Bei ' + ambLeft + ' Fullarts/Secret Rares wird der Preis noch geprüft (PokéWallet erlaubt max. 100 Abfragen pro Stunde).' : '') + (miss && !pwOn() ? ' Mit einem PokéWallet-Schlüssel (Scannen → Einstellungen) findet die App mehr Preise.' : '') + goalAutoNext(pwLastError && /Limit/.test(pwLastError) ? 61 : 36);
+    if (pwLastError && /Limit/.test(pwLastError)) pwLastError = '';
     renderGoal();
   } catch (e) { $('gMsg').textContent = e.message || String(e); $('gSetup').open = true; }
   finally { gBusy = false; }
@@ -2332,7 +2385,7 @@ async function onUser(u){
   col = [...map.values()];
   synced = new Map(remote.map(x => [x.uid, sj(x)]));
   store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
-  aiFromAccount(); pwFromAccount(); histFromAccount(); goalFromAccount();
+  aiFromAccount(); pwFromAccount(); histFromAccount(); goalFromAccount(); pricesFromAccount();
   const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
   if (!push(okMsg)) setSync(okMsg);
   fbUnsub = cardsRef().onSnapshot(s => {
