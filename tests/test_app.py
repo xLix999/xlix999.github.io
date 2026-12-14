@@ -44,6 +44,8 @@ def fake_api(route):
     elif u.endswith('/ja/series'): body = [{"id": "SV", "name": "スカーレット&バイオレット"}, {"id": "S", "name": "ソード&シールド"}]
     elif u.endswith('/ja/series/SV'): body = {"sets": [{"id": "SV2a"}]}
     elif u.endswith('/ja/series/S'): body = {"sets": [{"id": "S12a"}]}
+    elif '/en/rarities/' in u:
+        body = {"name": "x", "cards": [{"id": "xy2-13"}, {"id": "xy1-1a"}]} if 'Ultra%20Rare' in u else {"name": "x", "cards": []}
     elif u.endswith('/en/sets'): body = [{"id": "xy1", "name": "XY", "cardCount": {"official": 146, "total": 146}}, {"id": "xy2", "name": "Flashfire", "cardCount": {"official": 106, "total": 109}}]
     elif re.search(r'/(en|de)/sets/(xy1|xy2)$', u):
         sid = u.rsplit('/', 1)[1]
@@ -204,6 +206,19 @@ def test_design_umschalten(page):
     assert page.evaluate("getComputedStyle(document.querySelector('.tabs')).position") != 'fixed'
     page.reload(); page.wait_for_timeout(400)
     assert page.evaluate("document.documentElement.dataset.look") == 'classic'   # bleibt gespeichert
+    assert page.errors == []
+
+
+def test_checkliste_seltenheit(page):
+    open_app(page, None, {"pkm-goal": {"series": ["xy"], "types": ["ALL"], "off": [], "name": "", "rar": ["UR"]}})
+    page.click('#tabGoal')
+    page.wait_for_timeout(800)
+    assert page.locator('#gRar [data-r="UR"][aria-pressed="true"]').count() == 1
+    assert 'Ultra Rare' in page.inner_text('#gSum')
+    page.click('#gLoad')
+    page.wait_for_timeout(3000)
+    names = page.locator('#gGrid .cand b').all_inner_texts()
+    assert len(names) == 2 and any('M Charizard EX' in n for n in names), names   # nur die beiden Ultra Rares aus xy1/xy2
     assert page.errors == []
 
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.46 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.48 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -69,7 +69,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.46</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.48</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="7.5" width="7" height="9" rx="1.3"/></svg><span>Scan</span></button>
       <button role="tab" id="tabCol" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.5" width="11.5" height="15.5" rx="2"/><path d="M5 7v11.5a2 2 0 0 0 2 2h8.5"/></svg><span>Sammlung</span> <span id="tabCount"></span></button>
@@ -378,6 +378,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <div class="seg" id="gSeries" role="group" aria-label="Ären"><span class="small">Lade …</span></div>
     <span class="lbl">Kartentypen (mehrere möglich)</span>
     <div class="seg" id="gTypes" role="group" aria-label="Kartentypen"></div>
+    <span class="lbl">Seltenheit (mehrere möglich – nichts gewählt = alle)</span>
+    <div class="seg" id="gRar" role="group" aria-label="Seltenheit"></div>
     <label class="lbl" for="gName">Nur Karten mit diesem Namen (optional, englisch)</label>
     <input id="gName" placeholder="z. B. Charizard" autocomplete="off">
     <label class="toggle" style="margin-top:8px;justify-content:flex-start"><input type="checkbox" id="gAsia"> Auch asiatische Karten (JP, CN, TH, ID) – mit Namen</label>
@@ -625,7 +627,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.46</p>
+    <p class="small">xLixDex Version 3.48</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -724,6 +726,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 :where(:root[data-look=apple]) .pfsum .big span,:where(:root[data-look=apple]) .slsum .big span{color:var(--mute)}
 :where(:root[data-look=apple]) .pfsum .big strong,:where(:root[data-look=apple]) .slsum .big strong{color:var(--tint)}
 :where(:root[data-look=apple]) .mv li,:where(:root[data-look=apple]) .slres .sl{background:var(--fill);border-color:transparent}
+:where(:root[data-look=apple]) #gSetup .seg button[aria-pressed=true]{background:var(--tint);color:#fff;box-shadow:none}
 </style>
 <style id="desktop">
 /* ===== Breitbild für PC/Laptop (ab 1024 px Breite) ===== */
@@ -2576,7 +2579,8 @@ const langShort = x => { const l = x.lang || 'de'; return L[l] ? L[l].s : l.toUp
 
 function renderCol(){
   const t = totals();
-  const sv = slValue(); $('sVal').textContent = eur(t.v + sv); $('sVal').previousElementSibling.textContent = sv ? 'Gesamtwert inkl. ' + eur0(sv) + ' Sealed' : 'Gesamtwert'; $('sCnt').textContent = t.n; $('sUni').textContent = col.length;
+  // Karten-Ansicht: nur der Wert der Karten (Sealed hat seinen eigenen Wert, die Summe steht oben in der Kopfzeile)
+  $('sVal').textContent = eur(t.v); $('sVal').previousElementSibling.textContent = 'Kartenwert'; $('sCnt').textContent = t.n; $('sUni').textContent = col.length;
   const f = norm($('filter').value);
   let items = col.filter(x => !f || norm(x.name + ' ' + (x.en || '') + ' ' + x.set + ' ' + x.num + ' ' + langShort(x) + ' ' + ((L[x.lang] || {}).n || '')).includes(f));
   const s = $('sort').value;
@@ -3382,7 +3386,30 @@ $('sSearch').oninput = () => renderSets(true);
 /* ---------- Checkliste: Sammelziel pro Ära, z. B. alle EX-, Mega- und BREAK-Karten der XY-Ära ---------- */
 const GOAL_TYPES = [['EX', 'EX', /(^|[ -])EX$/], ['MEGA', 'Mega', /^(M|Mega)[ -].*\b(EX|ex|GX)$/], ['BREAK', 'BREAK', / BREAK$/], ['GX', 'GX', /[ -]GX$/], ['V', 'V', / V$/], ['VMAX', 'VMAX', / VMAX$/], ['VSTAR', 'VSTAR', / VSTAR$/],
   ['ex', 'ex', / ex$/], ['LVX', 'LV.X', /LV\.X$/], ['STAR', 'Star / Prisma', /(★|☆|◇|δ)$|Star$/], ['RAD', 'Radiant', /^Radiant /], ['ALL', 'Alle Karten', /./]];
-let goal = Object.assign({ series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '' }, store.get('pkm-goal', {}));
+/* Seltenheiten wie bei Cardmarket – rechts die Namen in der Kartendatenbank (TCGdex), mehrere werden zusammengefasst */
+const GOAL_RAR = [['C', 'Common', ['Common']], ['U', 'Uncommon', ['Uncommon']], ['R', 'Rare', ['Rare']], ['H', 'Holo Rare', ['Holo Rare', 'Rare Holo']],
+  ['UR', 'Ultra Rare', ['Ultra Rare']], ['SR', 'Secret Rare', ['Secret Rare']], ['DR', 'Double Rare', ['Double rare']], ['TR', 'Triple Rare (JP)', ['Triple Rare']],
+  ['IR', 'Illustration Rare', ['Illustration rare']], ['SIR', 'Special Illustration Rare', ['Special illustration rare']], ['HR', 'Hyper Rare', ['Hyper rare']],
+  ['MHR', 'Mega Hyper Rare', ['Mega Hyper Rare']], ['MAR', 'Mega Attack Rare', ['Mega Attack Rare']], ['V', 'Holo Rare V / VMAX / VSTAR', ['Holo Rare V', 'Holo Rare VMAX', 'Holo Rare VSTAR']],
+  ['ACE', 'ACE SPEC Rare', ['ACE SPEC Rare']], ['RAD', 'Radiant Rare', ['Radiant Rare']], ['AMZ', 'Amazing Rare', ['Amazing Rare']],
+  ['SH', 'Shiny Rare', ['Shiny rare', 'Shiny rare V', 'Shiny rare VMAX', 'Rare Shining']], ['SUR', 'Shiny Ultra Rare', ['Shiny Ultra Rare']],
+  ['CHR', 'Character Rare (JP)', ['Character Rare', 'Character Super Rare']], ['LVX', 'Rare Holo LV.X', ['Rare Holo LV.X']], ['PRIME', 'Rare Prime', ['Rare PRIME']], ['LEG', 'Legend', ['LEGEND']],
+  ['FAT', 'Full Art Trainer', ['Full Art Trainer']], ['CC', 'Classic Collection', ['Classic Collection']], ['P', 'Promo', ['Promo']],
+  ['X', 'Sonstige', ['Black White Rare', 'Futuristic Rare', 'Pikachu Rare', 'RGB Rare']]];
+let goal = Object.assign({ series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '', rar: [] }, store.get('pkm-goal', {}));
+if (!Array.isArray(goal.rar)) goal.rar = [];
+/* Karten-IDs der gewählten Seltenheiten (null = kein Filter bzw. für diese Sprache keine Daten) */
+const rarCache = {};
+async function rarIds(lg){
+  if (!goal.rar.length) return null;
+  const names = goal.rar.flatMap(k => (GOAL_RAR.find(x => x[0] === k) || [, , []])[2]);
+  const key = lg + '|' + names.join('|');
+  if (!rarCache[key]) rarCache[key] = Promise.all(names.map(n => apiCached('rarities/' + encodeURIComponent(n), lg).catch(() => null))).then(rs => {
+    if (rs.every(r => r == null)) return null;
+    return new Set(rs.flatMap(r => (r && r.cards || []).map(c => c.id)));
+  });
+  return rarCache[key];
+}
 let gCards = null, gShow = 'miss', gLimit = 240, gLast = null, gBusy = false, gSeriesSets = {}, gSerList = null;
 const gSer = () => Array.isArray(goal.series) ? goal.series : [goal.series || 'xy'];
 /* Set-Inhalte 3 Tage im Browser-Speicher halten – die Checkliste lädt dann viel schneller */
@@ -3401,6 +3428,7 @@ async function setupGoal(){
   if (!gSerList){ try { gSerList = ((await api('series', 'en')) || []).filter(x => x.id !== 'tcgp').map(x => [x.id, x.name]); } catch { gSerList = [['xy', 'XY']]; } }
   if (!Array.isArray(goal.series)) goal.series = [goal.series || 'xy'];
   renderSerChips();
+  $('gRar').innerHTML = GOAL_RAR.map(r => '<button type="button" data-r="' + r[0] + '" aria-pressed="' + goal.rar.includes(r[0]) + '">' + esc(r[1]) + '</button>').join('');
   $('gTypes').innerHTML = GOAL_TYPES.map(t => '<button type="button" data-t="' + t[0] + '" aria-pressed="' + goal.types.includes(t[0]) + '">' + esc(t[1]) + '</button>').join('');
   $('gName').value = goal.name || ''; $('gAsia').checked = goal.asia !== false;
   $('gLang').innerHTML = LANGS.map(([c, n]) => '<option value="' + c + '">Antippen: + ' + esc(n) + '</option>').join('');
@@ -3425,7 +3453,8 @@ function goalSummary(){
   const sers = gSer(), nm = id => ((gSerList || []).find(x => x[0] === id) || [, id])[1];
   const sn = gSerList && sers.length >= gSerList.length ? 'Alle Ären' : sers.length > 3 ? sers.length + ' Ären' : sers.map(nm).join(', ');
   const tn = goal.types.map(t => (GOAL_TYPES.find(x => x[0] === t) || [, t])[1]).join(', ');
-  $('gSum').textContent = (sn || 'keine Ära') + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '') + (goal.minCond ? ' · ' + (goal.minCond === 'G' ? 'nur gegradet' : 'mind. ' + goal.minCond) : '') + (goal.asia !== false && goal.name ? ' · + Asien' : '');
+  const rn = goal.rar.length > 3 ? goal.rar.length + ' Seltenheiten' : goal.rar.map(k => (GOAL_RAR.find(x => x[0] === k) || [, k])[1]).join(', ');
+  $('gSum').textContent = (sn || 'keine Ära') + ' · ' + (tn || 'keine Typen') + (rn ? ' · ' + rn : '') + (goal.name ? ' · „' + goal.name + '“' : '') + (goal.minCond ? ' · ' + (goal.minCond === 'G' ? 'nur gegradet' : 'mind. ' + goal.minCond) : '') + (goal.asia !== false && goal.name ? ' · + Asien' : '');
 }
 async function openGoal(){
   await setupGoal();
@@ -3504,7 +3533,7 @@ async function goalAsia(list){
     return cards;
   };
   await Promise.all(GOAL_ASIA.map(async lg => {
-    const cards = await byLang(lg);
+    const [cards, rIds] = await Promise.all([byLang(lg), rarIds(lg === 'ko' ? 'ja' : lg)]);
     if (!cards.length) return;
     let idx = []; try { idx = await setsFor(lg); } catch {}
     const setInfo = new Map(idx.map(x => [x.id, x]));
@@ -3512,6 +3541,7 @@ async function goalAsia(list){
       const sid = setOf(c.id), si = setInfo.get(sid);
       if (!allEras && !(si && eras.has(si.serId))) return;
       if (!goalTypeOk(asiaTypeName(c.name))) return;
+      if (rIds && !rIds.has(c.id)) return;
       const v = lg === 'ja' && tcp && tcp.ja && tcp.ja[sid + '|' + numKey(c.localId)];
       out.push({ id: c.id, name: c.name, localId: c.localId, setId: sid, setName: (si && si.name) || sid, setIdx: 50000 + ((si && si.ord) || 0), image: c.image,
         price: v && (v[0] || v[1]) ? Math.round((v[0] || v[1]) * (fx || 0.92) * 100) / 100 : null, src: v && (v[0] || v[1]) ? 'tcp' : null, asia: lg });
@@ -3532,10 +3562,11 @@ async function loadGoal(auto){
     if (!gSer().length) throw new Error('Bitte mindestens eine Ära wählen.');
     const sets = (await Promise.all(gSer().map(id => seriesSets(id).catch(() => [])))).flat().filter(x => !goal.off.includes(x.id));
     if (!auto) $('gMsg').textContent = 'Lade ' + sets.length + ' Sets …';
-    const det = await Promise.all(sets.map(x => apiCached('sets/' + encodeURIComponent(x.id), 'en').catch(() => null)));
+    const [det, rIds] = await Promise.all([Promise.all(sets.map(x => apiCached('sets/' + encodeURIComponent(x.id), 'en').catch(() => null))), rarIds('en')]);
+    if (goal.rar.length && !rIds) throw new Error('Seltenheiten konnten nicht geladen werden – bitte gleich nochmal versuchen.');
     const list = [];
-    det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name)) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
-    if (!list.length && !(goal.asia !== false && goal.name)) throw new Error('Keine Karten gefunden – andere Typen oder Sets wählen.');
+    det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name) && (!rIds || rIds.has(c.id))) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
+    if (!list.length && !(goal.asia !== false && goal.name)) throw new Error('Keine Karten gefunden – andere Typen, Seltenheiten oder Sets wählen.' + (goal.rar.length && !goal.types.includes('ALL') ? ' Tipp: Bei Seltenheiten als Kartentyp „Alle Karten“ wählen.' : ''));
     gCards = list; if (!auto) renderGoal();
     noteTwins(list).then(ch => { if (ch && gCards === list) renderGoal(true); });
     goalAsia(list).then(n => { if (n && gCards === list) renderGoal(true); }).catch(() => {});
@@ -3695,6 +3726,7 @@ function renderGoal(noFetch){
   $('gMore').hidden = rows.length <= gLimit;
   if (!noFetch) goalCondFetch(rows.slice(0, Math.min(gLimit, 24)).filter(c => !owned(c)));
 }
+$('gRar').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = b.dataset.r; goal.rar = goal.rar.includes(r) ? goal.rar.filter(x => x !== r) : goal.rar.concat(r); b.setAttribute('aria-pressed', goal.rar.includes(r)); goalSummary(); });
 $('gTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; goal.types = goal.types.includes(t) ? goal.types.filter(x => x !== t) : goal.types.concat(t); b.setAttribute('aria-pressed', goal.types.includes(t)); goalSummary(); });
 $('gSeries').addEventListener('click', async e => {
   const b = e.target.closest('[data-s]'); if (!b || !gSerList) return;

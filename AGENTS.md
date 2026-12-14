@@ -70,7 +70,7 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
 
 `aiAnalyze`/`aiResolve`/`aiMatch` (Scan), `findByNumber`, `asiaFill`, `scanMulti` (Binder), `refreshPrices`/`autoRefresh`,
 `renderCol`, `editItem` (Zustand/Grading/Kaufpreis), `renderPf` (Portfolio-Chart, ein Punkt pro Tag),
-`loadGoal`/`renderGoal`/`goalAsia`/`goalCmExport` (Checkliste), `openSets`/`renderSets`/`setMissing`/`openSet` (Sets),
+`loadGoal`/`renderGoal`/`goalAsia`/`goalCmExport`/`GOAL_RAR`+`rarIds` (Checkliste, Seltenheiten über TCGdex `/{lang}/rarities/{name}`), `openSets`/`renderSets`/`setMissing`/`openSet` (Sets),
 `loadSlCat`/`slSearch` (Sealed), `condPass`/`condFactor` (Zustandspreise), `cmExact`/`cmExactJa` (Cardmarket-Links),
 `applyTheme`/`openMenu` (Menü, Dunkelmodus, Farbthemen).
 
