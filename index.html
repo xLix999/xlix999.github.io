@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.16 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.17 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.16</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.17</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -305,7 +305,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.16</p>
+  <p class="small">xLixDex Version 3.17</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -378,6 +378,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .srow small strong{color:var(--ink)}
 .sdone{color:var(--ok);font-weight:700}
 .srow small.smiss{margin-top:2px;color:var(--blue2)}
+.srow small.smiss2{display:block;color:var(--mute);font-size:12px}
 </style>
 <main id="viewSets" class="wrap" hidden>
   <div class="sctl">
@@ -520,6 +521,11 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .setview .bar2{height:6px;background:rgba(255,255,255,.3);border-radius:3px;margin-top:6px;overflow:hidden}
 .setview .bar2 i{display:block;height:100%;background:var(--yel)}
 .setview .ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0}
+.setview .ctl2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 10px}
+.setview .ctl2 select{min-height:40px}
+.setview #svSum{font-weight:700;color:var(--blue2);font-size:14px}
+.setview .cand .pr{display:block;font-weight:700;color:var(--ink);font-size:14px}
+.setview .cand .pr.us{color:var(--mute);font-weight:600}
 .setview .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 .setview .cand{position:relative}
 .setview .cand.own{border-color:var(--ok);border-width:2px}
@@ -535,6 +541,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div></div>
   <div class="wrap">
     <div class="ctl"><input id="svFilter" placeholder="Im Set suchen (Name oder Nummer)" autocomplete="off"><label class="toggle"><input type="checkbox" id="svMissing"> Nur fehlende</label></div>
+    <div class="ctl2"><select id="svSort" aria-label="Sortierung"><option value="num">Nach Nummer</option><option value="cheap">Günstigste zuerst</option><option value="dear">Teuerste zuerst</option></select><span id="svSum"></span></div>
     <p class="msg" id="svMsg" aria-live="polite">Tippe auf eine Karte, um sie 1× hinzuzufügen.</p>
     <div class="grid" id="svGrid"></div>
   </div>
@@ -2068,7 +2075,7 @@ async function openSet(setId, lang){
   lang = lang || 'en';
   sv = { setId, lang, cards: [], name: setId, total: 0 };
   $('svTitle').textContent = 'Lade Set …'; $('svProg').textContent = ''; $('svBar').style.width = '0'; $('svGrid').innerHTML = '';
-  $('svMsg').textContent = 'Tippe auf eine Karte, um sie 1× hinzuzufügen.'; $('svFilter').value = ''; $('svMissing').checked = false;
+  $('svMsg').textContent = 'Tippe auf eine Karte, um sie 1× hinzuzufügen. Preise mit „US“ sind TCGplayer-Preise in Euro umgerechnet.'; $('svFilter').value = ''; $('svMissing').checked = false; $('svSum').textContent = '';
   $('setView').hidden = false; document.body.style.overflow = 'hidden'; $('svBack').focus();
   try {
     const [loc, en] = await Promise.all([api('sets/' + encodeURIComponent(setId), lang).catch(() => null), isWest(lang) && lang !== 'en' ? api('sets/' + encodeURIComponent(setId), 'en').catch(() => null) : Promise.resolve(null)]);
@@ -2092,7 +2099,21 @@ async function openSet(setId, lang){
     sv.cards = base.cards.map(c => ({ ...c, image: c.image || (enMap.get(c.id) || {}).image }));
     $('svTitle').textContent = sv.name;
     renderSet();
+    svPrices(sv);
   } catch (e) { $('svTitle').textContent = 'Fehler beim Laden'; $('svMsg').textContent = String(e.message || e); }
+}
+/* Preis je Karte: PokéWallet-/Cardmarket-Preis aus dem Zwischenspeicher, sonst TCGplayer-Wochendatei (US, umgerechnet) */
+async function svPrices(s){
+  const [d, fx] = await Promise.all([loadTcp(), getUsdEur()]); if (s !== sv) return;
+  const tab = d && (isAsia(s.lang) ? d.ja : d.en), sid = s.setId;
+  s.cards.forEach(c => {
+    const pc = pcache[c.id];
+    if (pc && pc[0] != null && pc[2] === 'pw'){ c._p = pc[0]; c._us = false; return; }
+    const v = tab && tab[sid + '|' + numKey(c.localId)];
+    if (v && (v[0] || v[1])){ c._p = Math.round((v[0] || v[1]) * (fx || 0.92) * 100) / 100; c._us = true; return; }
+    if (pc && pc[0] != null && pc[2] === 'cm'){ c._p = pc[0]; c._us = false; }
+  });
+  renderSet();
 }
 function ownedQty(id){ return col.filter(x => x.id === id).reduce((a, x) => a + x.qty, 0); }
 function renderSet(){
@@ -2102,16 +2123,22 @@ function renderSet(){
   $('svBar').style.width = (sv.cards.length ? Math.round(owned / sv.cards.length * 100) : 0) + '%';
   const f = norm($('svFilter').value), miss = $('svMissing').checked;
   const list = sv.cards.filter(c => (!f || norm(c.name + ' ' + c.localId).includes(f)) && (!miss || !ownedQty(c.id)));
+  const so = $('svSort').value;
+  if (so !== 'num') list.sort((a, b) => (a._p == null) - (b._p == null) || (so === 'cheap' ? a._p - b._p : b._p - a._p));
+  const mis = sv.cards.filter(c => !ownedQty(c.id)), misP = mis.filter(c => c._p != null), sum = misP.reduce((a, c) => a + c._p, 0);
+  $('svSum').textContent = mis.length ? 'Fehlen ' + mis.length + (misP.length ? ' · ≈ ' + eur0(sum) + (misP.length < mis.length ? ' (' + (mis.length - misP.length) + ' ohne Preis)' : '') : '') : '';
   $('svGrid').innerHTML = list.length ? list.map(c => {
     const q = ownedQty(c.id), img = safeImg(c.image);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : '') + ' – hinzufügen') + '">' +
       (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
-      (q ? '<span class="cnt">' + q + '×</span>' : '') + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small></button>';
+      (q ? '<span class="cnt">' + q + '×</span>' : '') + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
+      (c._p != null ? '<span class="pr' + (c._us ? ' us' : '') + '">' + esc(eur(c._p)) + (c._us ? ' <small>US</small>' : '') + '</span>' : '') + '</button>';
   }).join('') : '<p class="empty">' + (miss ? 'Du hast alle Karten dieses Sets – Glückwunsch!' : 'Keine Karte passt zur Suche.') + '</p>';
 }
 function closeSet(){ $('setView').hidden = true; document.body.style.overflow = ''; sv = null; renderCol(); if (!$('viewSets').hidden) renderSets(true); }
 $('svBack').onclick = closeSet;
 $('svFilter').oninput = renderSet; $('svMissing').onchange = renderSet;
+$('svSort').value = store.get('pkm-svsort', 'num'); $('svSort').onchange = () => { store.set('pkm-svsort', $('svSort').value); renderSet(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setView').hidden) closeSet(); });
 let svLast = null;
 $('svGrid').addEventListener('click', async e => {
@@ -2240,9 +2267,9 @@ function pfChart(){
   const st = niceStep(v1 - v0); v0 = Math.max(0, Math.floor(v0 / st) * st); v1 = Math.ceil(v1 / st) * st;
   const X = t => L0 + (t - t0) / (t1 - t0) * (W - L0 - R0), Y = v => T0 + (1 - (v - v0) / (v1 - v0)) * (H - T0 - B0);
   const P = pts.map(p => [X(p[0]), Y(p[1])]);
-  /* weiche Kurve (monoton, ohne Überschwinger) */
+  /* gerade Linien von Punkt zu Punkt – Zacken wie im Börsenchart */
   let d = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1].toFixed(1);
-  for (let i = 1; i < P.length; i++){ const [x0, y0] = P[i - 1], [x1, y1] = P[i], cx = (x1 - x0) / 2; d += ' C' + (x0 + cx).toFixed(1) + ' ' + y0.toFixed(1) + ' ' + (x1 - cx).toFixed(1) + ' ' + y1.toFixed(1) + ' ' + x1.toFixed(1) + ' ' + y1.toFixed(1); }
+  for (let i = 1; i < P.length; i++) d += ' L' + P[i][0].toFixed(1) + ' ' + P[i][1].toFixed(1);
   const base = H - B0, area = d + ' L' + P[P.length - 1][0].toFixed(1) + ' ' + base + ' L' + P[0][0].toFixed(1) + ' ' + base + ' Z';
   const up = pts[pts.length - 1][1] >= pts[0][1], col1 = up ? '#1f9d55' : '#c62828';
   let g = '<defs><linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col1 + '" stop-opacity=".28"/><stop offset="1" stop-color="' + col1 + '" stop-opacity="0"/></linearGradient></defs>';
@@ -2250,7 +2277,7 @@ function pfChart(){
   const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
   const nT = Math.min(4, Math.max(2, Math.round((t1 - t0) / dayMs) + 1));
   for (let i = 0; i < nT; i++){ const t = t0 + (t1 - t0) * i / (nT - 1); g += '<text x="' + X(t).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + (i === 0 ? 'start' : i === nT - 1 ? 'end' : 'middle') + '">' + (i === nT - 1 ? 'heute' : fmtD(t)) + '</text>'; }
-  g += '<path d="' + area + '" fill="url(#pfg)"/><path d="' + d + '" fill="none" stroke="' + col1 + '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"' + (isEst ? ' stroke-opacity=".75"' : '') + '/>';
+  g += '<path d="' + area + '" fill="url(#pfg)"/><path d="' + d + '" fill="none" stroke="' + col1 + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="miter"' + (isEst ? ' stroke-opacity=".75"' : '') + '/>';
   const L = P[P.length - 1];
   g += '<circle cx="' + L[0].toFixed(1) + '" cy="' + L[1].toFixed(1) + '" r="6" fill="#fff" stroke="' + col1 + '" stroke-width="3"/>';
   g += '<g id="pfTip" visibility="hidden"><line id="pfTipL" y1="' + T0 + '" y2="' + base + '" stroke="#5b6b7d" stroke-width="1" stroke-dasharray="3 3"/><circle id="pfTipC" r="5" fill="' + col1 + '" stroke="#fff" stroke-width="2"/></g>';
@@ -2591,22 +2618,32 @@ function loadSetTcp(){
     if (!$('viewSets').hidden) renderSets(true);
   });
 }
-/* fehlende Karten (nur Nummern bis zur Set-Größe, ohne Secret Rares) und ihr Preis */
+/* fehlende Karten des ganzen Sets (inkl. Secret Rares, z. B. 107/106, TG05, SV49) und ihr Preis */
+const numVal = k => { const m = String(k).match(/(\d+)/); return m ? +m[1] : 0; };
 function setMissing(x, nums){
-  const list = sTcp && sTcp[x.id]; if (!list || !list.length || !x.off) return null;
-  let cost = 0, n = 0, unk = 0;
+  const list = sTcp && sTcp[x.id], all = x.total || x.off; if (!list || !list.length || !all) return null;
+  let cost = 0, costB = 0, n = 0, nB = 0, unk = 0, inFile = 0, inFileB = 0;
   const seen = new Set();
-  list.forEach(([k, usd]) => { const m = parseInt(k, 10); if (!/^\d+$/.test(k) || m < 1 || m > x.off || seen.has(k)) return; seen.add(k); if (nums && nums.has(k)) return; n++; if (usd) cost += usd * sFx; else unk++; });
+  list.forEach(([k, usd]) => {
+    const m = numVal(k); if (m < 1 || m > Math.max(all, x.off) || seen.has(k)) return; seen.add(k);
+    const basis = /^\d+$/.test(k) && m <= x.off;
+    inFile++; if (basis) inFileB++;
+    if (nums && nums.has(k)) return;
+    n++; if (basis) nB++;
+    if (usd){ cost += usd * sFx; if (basis) costB += usd * sFx; } else unk++;
+  });
   /* Karten ohne Eintrag in der Preisdatei zählen als fehlend ohne Preis */
-  const missTotal = Math.max(n, x.off - (nums ? [...nums].filter(k => /^\d+$/.test(k) && +k >= 1 && +k <= x.off).length : 0));
-  return { cost, n: missTotal, unk: unk + (missTotal - n) };
+  const ownB = nums ? [...nums].filter(k => /^\d+$/.test(k) && +k >= 1 && +k <= x.off).length : 0;
+  const ownA = nums ? [...nums].filter(k => seen.has(k)).length : 0;
+  const missB = Math.max(nB, x.off - ownB), missA = Math.max(n, Math.max(all, inFile) - Math.max(ownA, ownB));
+  return { cost, costB, n: missA, nB: missB, unk: unk + Math.max(0, missA - n) };
 }
 function renderSets(skipForeign){
   if (!sIdx) return;
   if (!skipForeign && !sForeignDone){ sForeignDone = true; addForeignSets(); }
   loadSetTcp();
   const st = setStats(), mine = $('sMine').checked, q = norm($('sSearch').value), sort = $('sSort').value;
-  let rows = sIdx.map(x => { const o = st[x.id]; const have = o ? o.ids.size : 0; const ms = setMissing(x, o && o.nums); return Object.assign({}, x, { have, sec: o ? o.sec.size : 0, val: o ? o.val : 0, pct: x.off ? Math.min(100, have / x.off * 100) : 0, missN: x.off ? Math.max(0, x.off - have) : null, cost: ms ? ms.cost : null, unk: ms ? ms.unk : 0, lang: x.lang || (o ? Object.entries(o.langs).sort((a, b) => b[1] - a[1])[0][0] : lastLang) }); })
+  let rows = sIdx.map(x => { const o = st[x.id]; const have = o ? o.ids.size : 0; const ms = setMissing(x, o && o.nums); return Object.assign({}, x, { have, sec: o ? o.sec.size : 0, val: o ? o.val : 0, pct: x.off ? Math.min(100, have / x.off * 100) : 0, missN: ms ? ms.n : x.off ? Math.max(0, x.off - have) : null, missB: ms ? ms.nB : x.off ? Math.max(0, x.off - have) : null, cost: ms ? ms.cost : null, costB: ms ? ms.costB : null, unk: ms ? ms.unk : 0, lang: x.lang || (o ? Object.entries(o.langs).sort((a, b) => b[1] - a[1])[0][0] : lastLang) }); })
     .filter(x => (!mine || x.have || x.sec) && (!q || norm(x.name + ' ' + x.en + ' ' + x.ser).includes(q)));
   const INF = 1e12, done0 = x => x.off && x.have >= x.off;
   const cmp = sort === 'old' ? (a, b) => a.ord - b.ord : sort === 'prog' ? (a, b) => b.pct - a.pct || b.val - a.val : sort === 'val' ? (a, b) => b.val - a.val
@@ -2626,7 +2663,8 @@ function renderSets(skipForeign){
     html += '<button class="srow" data-s="' + esc(x.id) + '" data-l="' + esc(x.lang) + '" aria-label="' + esc(x.name + ': ' + x.have + ' von ' + x.off + ' Karten') + '"><div class="lg">' + lg + '</div><div><b>' + esc(x.name) + '</b>' +
       '<div class="bar3"><i class="' + (done ? 'full' : '') + '" style="width:' + x.pct.toFixed(1) + '%"></i></div>' +
       '<small><span>' + (done ? '<span class="sdone">✓ komplett</span> · ' : '') + x.have + '/' + (x.off || '?') + (x.sec ? ' +' + x.sec + ' Secret' : '') + ' · ' + Math.round(x.pct) + ' %</span><strong>' + (x.val ? esc(eur(x.val)) : '') + '</strong></small>' +
-      (!done && x.missN ? '<small class="smiss"><span>fehlen ' + x.missN + '</span><span>' + (x.cost != null ? '≈ ' + esc(eur0(x.cost)) + ' bis komplett' + (x.unk ? ' (' + x.unk + ' ohne Preis)' : '') : sTcp && Object.keys(sTcp).length ? 'Preis unbekannt' : '') + '</span></small>' : '') + '</div></button>';
+      (x.missN ? '<small class="smiss"><span>fehlen ' + x.missN + (x.missB != null && x.missN > x.missB ? ' (' + (x.missN - x.missB) + ' Secret)' : '') + '</span><span>' + (x.cost != null ? '≈ ' + esc(eur0(x.cost)) + ' bis komplett' : sTcp && Object.keys(sTcp).length ? 'Preis unbekannt' : '') + '</span></small>' +
+        (x.cost != null && (x.costB < x.cost - 0.5 || x.unk) ? '<small class="smiss2">' + (x.costB < x.cost - 0.5 && x.missB ? 'ohne Secret Rares ≈ ' + esc(eur0(x.costB)) : '') + (x.unk ? (x.costB < x.cost - 0.5 && x.missB ? ' · ' : '') + x.unk + ' ohne Preis' : '') + '</small>' : '') : '') + '</div></button>';
   });
   $('sList').innerHTML = html || '<p class="empty">' + (mine ? 'Noch keine Karten – scanne deine erste Karte!' : 'Kein Set passt zur Suche.') + '</p>';
 }
