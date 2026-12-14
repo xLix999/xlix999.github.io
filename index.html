@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.21 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.22 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.21</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.22</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -314,7 +314,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.21</p>
+  <p class="small">xLixDex Version 3.22</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -732,9 +732,9 @@ async function ptcgPricing(c){
    (z. B. Glurak-EX 100/106 und 12/106 → gleiche Produkt-ID). Dann ist der Preis falsch – PokéWallet unterscheidet die Versionen */
 /* Wöchentliche TCGplayer-Preisdatei (von der GitHub-Automatik erzeugt) – sofortiger US-Richtpreis ohne PokéWallet-Abfrage */
 const DATA_RAW = 'https://raw.githubusercontent.com/xLix999/xlix999.github.io/main/';
-let tcpP = null;
+let tcpP = null, tcpData = null;
 function loadTcp(){
-  if (!tcpP) tcpP = fetch(DATA_RAW + 'tcgplayer-preise.json').then(r => r.ok ? r.json() : Promise.reject()).catch(() => fetch('tcgplayer-preise.json').then(r => r.ok ? r.json() : null)).catch(() => null);
+  if (!tcpP) tcpP = fetch(DATA_RAW + 'tcgplayer-preise.json').then(r => r.ok ? r.json() : Promise.reject()).catch(() => fetch('tcgplayer-preise.json').then(r => r.ok ? r.json() : null)).catch(() => null).then(d => { tcpData = d; return d; });
   return tcpP;
 }
 const numKey = n => { n = String(n || '').split('/')[0].trim().toUpperCase(); const m = n.match(/^([A-Z]*)0*(\d+)([A-Z]?)$/); return m ? m[1] + m[2] + m[3] : n; };
@@ -1580,12 +1580,20 @@ const COND_FIX = { EX: .85, GD: .7, LP: .6, PL: .45, PO: .25 };
 let cfw = store.get('pkm-cfw', { url: '' });
 let condR = store.get('pkm-condr', {});
 const cfOn = () => !!(cfw && cfw.url);
+function ratioFor(tpid, cond){
+  if (!COND_FIX[cond]) return 1;
+  const r = tpid && condR[tpid], c = r && r[0];
+  if (c && c.NM){ const vals = COND_TCP[cond].map(k => c[k]).filter(v => v > 0); if (vals.length) return Math.max(0.05, Math.min(1, vals.reduce((a, b) => a + b, 0) / vals.length / c.NM)); }
+  return COND_FIX[cond];
+}
+const ratioKnown = (tpid, cond) => !!(COND_FIX[cond] && tpid && condR[tpid] && condR[tpid][0] && condR[tpid][0].NM && COND_TCP[cond].some(k => condR[tpid][0][k] > 0));
 function condFactor(x){
   if (!x || !x.cond || !COND_FIX[x.cond] || x.grade) return 1;
-  const r = x.tpid && condR[x.tpid], c = r && r[0];
-  if (c && c.NM){ const vals = COND_TCP[x.cond].map(k => c[k]).filter(v => v > 0); if (vals.length) return Math.max(0.05, Math.min(1, vals.reduce((a, b) => a + b, 0) / vals.length / c.NM)); }
-  return COND_FIX[x.cond];
+  return ratioFor(x.tpid, x.cond);
 }
+/* Tageszähler für PokemonPriceTracker (Gratis: 100 Abrufe = 50 Karten am Tag) */
+function pptBudget(){ const d = localDay(new Date()), u = store.get('pkm-pptuse', {}); return u.d === d ? Math.max(0, 48 - u.n) : 48; }
+function pptUse(){ const d = localDay(new Date()), u = store.get('pkm-pptuse', {}); store.set('pkm-pptuse', { d, n: (u.d === d ? u.n : 0) + 1 }); }
 const condSrc = x => x && x.cond && COND_FIX[x.cond] && !x.grade ? (x.tpid && condR[x.tpid] && condR[x.tpid][0] && condR[x.tpid][0].NM ? 'TCGplayer' : 'fest') : '';
 /* ---------- Preise nach Zustand über die eigene Cloudflare-Weiterleitung (PokemonPriceTracker) ---------- */
 function cfUi(){
@@ -1651,7 +1659,9 @@ async function condPass(){
     if (!cfOn()) return;
     const now = Date.now(), need = [...new Set(col.filter(x => x.cond && COND_FIX[x.cond] && !x.grade && x.tpid && (!condR[x.tpid] || now - condR[x.tpid][1] > (condR[x.tpid][0] ? 14 : 3) * 864e5)).map(x => x.tpid))].slice(0, 25);
     for (const id of need){
+      if (!pptBudget()) break;
       try {
+        pptUse();
         const j = await cfFetch('/ppt?tcgPlayerId=' + id.replace(/\D/g, '') + (id.startsWith('ja') ? '&language=japanese' : ''));
         const rev = col.some(x => x.tpid === id && x.variant === 'holo');
         condR[id] = [pptConds(j, rev), Date.now()];
@@ -2958,8 +2968,36 @@ function condOk(x){
 }
 const goodQty = id => col.filter(x => x.id === id && condOk(x)).reduce((a, x) => a + x.qty, 0);
 const lowConds = id => [...new Set(col.filter(x => x.id === id && !condOk(x)).map(x => x.cond || 'ohne Zustand'))];
-function renderGoal(){
+/* Checkliste: Preise passend zur Mindestqualität (z. B. „ab Light Played“ → LP-Preis) */
+const gQ = () => goal.minCond && COND_FIX[goal.minCond] ? goal.minCond : null;
+function gTpid(c){
+  if (c._tp !== undefined) return c._tp;
+  const v = tcpData && tcpData.en && tcpData.en[(c.setId || setOf(c.id)) + '|' + numKey(c.localId)];
+  return (c._tp = v && v[2] ? String(v[2]) : null);
+}
+const gPrice = c => c.price == null ? null : gQ() ? Math.round(c.price * ratioFor(gTpid(c), gQ()) * 100) / 100 : c.price;
+let gCondBusy = false;
+async function goalCondFetch(rows){
+  const q = gQ(); if (!q || !cfOn() || gCondBusy) return;
+  const now = Date.now(), want = rows.filter(c => c.price != null && gTpid(c) && !(condR[gTpid(c)] && now - condR[gTpid(c)][1] < (condR[gTpid(c)][0] ? 14 : 3) * 864e5)).slice(0, 12);
+  if (!want.length) return;
+  gCondBusy = true; let n = 0;
+  try {
+    for (const c of want){
+      if (!pptBudget()){ $('gMsg').textContent = 'Tageslimit für Zustandspreise erreicht (50 Karten) – morgen geht es weiter. Bis dahin gelten feste Abschläge.'; break; }
+      const id = gTpid(c);
+      try { pptUse(); const j = await cfFetch('/ppt?tcgPlayerId=' + id); condR[id] = [pptConds(j, false), Date.now()]; n++; }
+      catch (e) { if (e.status === 429 || e.status === 402 || e.status === 403 || e.status === 500) break; condR[id] = [null, Date.now()]; }
+      store.set('pkm-condr', condR);
+      if (n % 3 === 0) renderGoal(true);
+      await new Promise(r => setTimeout(r, 900));
+    }
+  } finally { gCondBusy = false; }
+  renderGoal(true);
+}
+function renderGoal(noFetch){
   if (!gCards) return;
+  if (gQ() && !tcpData){ loadTcp().then(() => renderGoal()); }
   const owned = c => goodQty(c.id);
   $('gCond').value = goal.minCond || ''; $('gUnk').checked = goal.condUnk !== false; $('gUnkL').hidden = !goal.minCond || goal.minCond === 'G';
   const have = gCards.filter(c => owned(c) > 0), miss = gCards.filter(c => !owned(c));
@@ -2968,22 +3006,23 @@ function renderGoal(){
   const pct = gCards.length ? have.length / gCards.length * 100 : 0;
   $('gPct').textContent = pct.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %';
   $('gBar').style.width = pct.toFixed(1) + '%';
-  const mp = miss.filter(c => c.price != null).map(c => c.price).sort((a, b) => a - b);
+  const mp = miss.filter(c => c.price != null).map(gPrice).sort((a, b) => a - b);
   $('gMissVal').textContent = 'Fehlende zusammen: ' + eur(mp.reduce((a, b) => a + b, 0)) + (mp.length < miss.length ? ' (' + (miss.length - mp.length) + ' ohne Preis)' : '');
   $('gCheap').textContent = mp.length ? 'Die ' + Math.min(10, mp.length) + ' günstigsten: ' + eur(mp.slice(0, 10).reduce((a, b) => a + b, 0)) : '';
   document.querySelectorAll('#gCtl [data-g]').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === gShow));
   const f = norm($('gFilter').value), sort = $('gSort').value;
   let rows = (gShow === 'miss' ? miss : gShow === 'have' ? have : gCards.slice()).filter(c => !f || norm(c.name + ' ' + c.setName + ' ' + c.localId).includes(f));
-  const P = (c, dir) => c.price == null ? Infinity : dir * c.price;
+  const P = (c, dir) => c.price == null ? Infinity : dir * gPrice(c);
   const byNum = (a, b) => a.setIdx - b.setIdx || String(a.localId).localeCompare(String(b.localId), 'de', { numeric: true });
   rows.sort(sort === 'pa' ? (a, b) => P(a, 1) - P(b, 1) || byNum(a, b) : sort === 'pd' ? (a, b) => P(a, -1) - P(b, -1) || byNum(a, b) : sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') || byNum(a, b) : byNum);
   $('gGrid').innerHTML = rows.length ? rows.slice(0, gLimit).map(c => {
     const q = owned(c);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
       (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') +
-      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(c.price) + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
+      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(gPrice(c)) + (gQ() ? ' <small>' + esc(gQ()) + (ratioKnown(gTpid(c), gQ()) ? '' : ' ≈') + '</small>' : '') + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
+  if (!noFetch) goalCondFetch(rows.slice(0, Math.min(gLimit, 24)).filter(c => !owned(c)));
 }
 $('gTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; goal.types = goal.types.includes(t) ? goal.types.filter(x => x !== t) : goal.types.concat(t); b.setAttribute('aria-pressed', goal.types.includes(t)); goalSummary(); });
 $('gSeries').addEventListener('click', async e => {
