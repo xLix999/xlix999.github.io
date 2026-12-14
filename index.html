@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.18 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.19 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.18</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.19</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -305,7 +305,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.18</p>
+  <p class="small">xLixDex Version 3.19</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -324,6 +324,9 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .gstat{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px}
 .gctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
 .gctl .seg{grid-column:1/-1}
+.gctl .toggle{font-size:14px;min-height:40px;padding:0 8px}
+.gctl .toggle[hidden]{display:none}
+.gview .cand .low{display:block;font-size:12px;color:var(--red);font-weight:600}
 .gctl .seg button{flex:1;min-height:38px}
 .gview{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));margin-top:8px}
 .gview .cand{position:relative}
@@ -411,6 +414,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <div class="seg" role="group" aria-label="Anzeigen"><button data-g="miss" aria-pressed="true">Fehlen mir</button><button data-g="have" aria-pressed="false">Habe ich</button><button data-g="all" aria-pressed="false">Alle</button></div>
     <select id="gSort" aria-label="Sortierung"><option value="pa">Günstigste zuerst</option><option value="pd">Teuerste zuerst</option><option value="set">Nach Set</option><option value="name">Nach Name</option></select>
     <select id="gLang" aria-label="Beim Antippen hinzufügen als"></select>
+    <select id="gCond" aria-label="Mindestqualität"><option value="">Qualität: egal</option><option value="MT">ab Mint</option><option value="NM">ab Near Mint</option><option value="EX">ab Excellent</option><option value="GD">ab Good</option><option value="LP">ab Light Played</option><option value="PL">ab Played</option><option value="G">nur gegradete</option></select>
+    <label class="toggle" id="gUnkL"><input type="checkbox" id="gUnk"> ohne Zustand zählt</label>
     <input id="gFilter" placeholder="In der Liste suchen" autocomplete="off" style="grid-column:1/-1">
   </div>
   <p id="gMsg" aria-live="polite"></p>
@@ -2732,7 +2737,7 @@ function goalSummary(){
   const sers = gSer(), nm = id => ((gSerList || []).find(x => x[0] === id) || [, id])[1];
   const sn = gSerList && sers.length >= gSerList.length ? 'Alle Ären' : sers.length > 3 ? sers.length + ' Ären' : sers.map(nm).join(', ');
   const tn = goal.types.map(t => (GOAL_TYPES.find(x => x[0] === t) || [, t])[1]).join(', ');
-  $('gSum').textContent = (sn || 'keine Ära') + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '');
+  $('gSum').textContent = (sn || 'keine Ära') + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '') + (goal.minCond ? ' · ' + (goal.minCond === 'G' ? 'nur gegradet' : 'mind. ' + goal.minCond) : '');
 }
 async function openGoal(){
   await setupGoal();
@@ -2827,9 +2832,21 @@ async function loadGoal(auto){
   } catch (e) { $('gMsg').textContent = e.message || String(e); $('gSetup').open = true; }
   finally { gBusy = false; }
 }
+/* Mindestqualität: nur Exemplare in diesem Zustand oder besser zählen als „habe ich“; gegradete Karten zählen immer */
+const COND_RANK = { MT: 0, NM: 1, EX: 2, GD: 3, LP: 4, PL: 5, PO: 6 };
+function condOk(x){
+  const m = goal.minCond; if (!m) return true;
+  if (x.grade) return true;
+  if (m === 'G') return false;
+  if (!x.cond) return goal.condUnk !== false;
+  return (COND_RANK[x.cond] ?? 9) <= COND_RANK[m];
+}
+const goodQty = id => col.filter(x => x.id === id && condOk(x)).reduce((a, x) => a + x.qty, 0);
+const lowConds = id => [...new Set(col.filter(x => x.id === id && !condOk(x)).map(x => x.cond || 'ohne Zustand'))];
 function renderGoal(){
   if (!gCards) return;
-  const owned = c => ownedQty(c.id);
+  const owned = c => goodQty(c.id);
+  $('gCond').value = goal.minCond || ''; $('gUnk').checked = goal.condUnk !== false; $('gUnkL').hidden = !goal.minCond || goal.minCond === 'G';
   const have = gCards.filter(c => owned(c) > 0), miss = gCards.filter(c => !owned(c));
   $('gStats').hidden = false; $('gCtl').hidden = false;
   $('gHave').textContent = have.length + ' von ' + gCards.length + ' Karten';
@@ -2849,7 +2866,7 @@ function renderGoal(){
     const q = owned(c);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
       (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') +
-      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small><span class="pr">' + (c.price != null ? eur(c.price) + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
+      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(c.price) + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
 }
@@ -2868,6 +2885,8 @@ $('gCtl').addEventListener('click', e => { const b = e.target.closest('[data-g]'
 $('gSort').onchange = () => { store.set('pkm-gsort', $('gSort').value); renderGoal(); };
 $('gSort').value = store.get('pkm-gsort', 'pa');
 $('gFilter').oninput = () => renderGoal();
+$('gCond').onchange = () => { goal.minCond = $('gCond').value; if (!goal.minCond) delete goal.minCond; goalSave(); goalSummary(); renderGoal(); };
+$('gUnk').onchange = () => { goal.condUnk = $('gUnk').checked; goalSave(); renderGoal(); };
 $('gMore').onclick = () => { gLimit += 240; renderGoal(); };
 $('gGrid').addEventListener('click', async e => {
   const b = e.target.closest('.cand'); if (!b || b.classList.contains('busy')) return;
