@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.48 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.49 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -69,7 +69,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.48</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.49</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="7.5" width="7" height="9" rx="1.3"/></svg><span>Scan</span></button>
       <button role="tab" id="tabCol" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.5" width="11.5" height="15.5" rx="2"/><path d="M5 7v11.5a2 2 0 0 0 2 2h8.5"/></svg><span>Sammlung</span> <span id="tabCount"></span></button>
@@ -627,7 +627,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.48</p>
+    <p class="small">xLixDex Version 3.49</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -3584,6 +3584,19 @@ async function loadGoal(auto){
     /* Gleiche Cardmarket-Produkt-ID bei mehreren Karten eines Sets (Fullart/Normal): Preis unsicher → PokéWallet fragen */
     const byProd = {}, byName = {};
     list.forEach(g => { if (g.pid){ const k = g.setId + '|' + g.pid; (byProd[k] = byProd[k] || []).push(g.id); } if (SPECIAL_RE.test(g.name)){ const k = g.setId + '|' + norm(g.name); (byName[k] = byName[k] || []).push(g.id); } });
+    /* Namenszwillinge im ganzen Set, die nicht in der Liste stehen (z. B. Liste nur „Ultra Rare“: Full-Art-Trainer ohne die normale Karte).
+       Die Datenbank verknüpft die Full Art oft mit dem Cardmarket-Produkt der normalen Karte → gleiche Produkt-ID = Preis unsicher */
+    const inList = new Set(list.map(g => g.id)), byNameAll = new Map(), twins = new Set();
+    det.forEach((d, i) => (d && d.cards || []).forEach(c => { const k = sets[i].id + '|' + norm(c.name); if (!byNameAll.has(k)) byNameAll.set(k, []); byNameAll.get(k).push(c.id); }));
+    list.forEach(g => { if (g.asia || !g.pid) return; (byNameAll.get(g.setId + '|' + norm(g.name)) || []).forEach(id => { if (!inList.has(id)) twins.add(id); }); });
+    if (twins.size){
+      if (!auto) $('gMsg').textContent = 'Prüfe ' + twins.size + ' Kartenvarianten …';
+      await mapLimit([...twins], 10, async id => {
+        let pid = pcache[id] && pcache[id][2] === 'cm' ? pcache[id][3] : null;
+        if (!pid){ try { const c = await api('cards/' + encodeURIComponent(id), 'en'); pid = (c && c.pricing && c.pricing.cardmarket && c.pricing.cardmarket.idProduct) || null; const pr = c && priceOfCard(c); if (pr != null) pcache[id] = [pr, Date.now(), 'cm', pid]; } catch {} }
+        if (pid){ const k = setOf(id) + '|' + pid; if (byProd[k]) byProd[k].push(id); }
+      });
+    }
     const amb = new Set(Object.values(byProd).concat(Object.values(byName)).filter(a => a.length > 1).flat());
     list.forEach(g => { if (amb.has(g.id)){ const pc = pcache[g.id]; if (pc && pc[2] === 'pw' && now - pc[1] < 7 * PDAY){ g.price = pc[0]; g.src = 'pw'; } else { g.price = null; g.src = 'amb'; delete pcache[g.id]; } } });
     /* sofort: TCGplayer-Richtpreis aus der Wochendatei für alles ohne Cardmarket-Preis */

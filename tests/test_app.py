@@ -45,7 +45,7 @@ def fake_api(route):
     elif u.endswith('/ja/series/SV'): body = {"sets": [{"id": "SV2a"}]}
     elif u.endswith('/ja/series/S'): body = {"sets": [{"id": "S12a"}]}
     elif '/en/rarities/' in u:
-        body = {"name": "x", "cards": [{"id": "xy2-13"}, {"id": "xy1-1a"}]} if 'Ultra%20Rare' in u else {"name": "x", "cards": []}
+        body = {"name": "x", "cards": [{"id": "xy2-13"}, {"id": "xy1-1a"}]} if 'Ultra%20Rare' in u else {"name": "x", "cards": [{"id": "xy2-100"}]} if 'Secret%20Rare' in u else {"name": "x", "cards": []}
     elif u.endswith('/en/sets'): body = [{"id": "xy1", "name": "XY", "cardCount": {"official": 146, "total": 146}}, {"id": "xy2", "name": "Flashfire", "cardCount": {"official": 106, "total": 109}}]
     elif re.search(r'/(en|de)/sets/(xy1|xy2)$', u):
         sid = u.rsplit('/', 1)[1]
@@ -219,6 +219,16 @@ def test_checkliste_seltenheit(page):
     page.wait_for_timeout(3000)
     names = page.locator('#gGrid .cand b').all_inner_texts()
     assert len(names) == 2 and any('M Charizard EX' in n for n in names), names   # nur die beiden Ultra Rares aus xy1/xy2
+    assert page.errors == []
+
+
+def test_checkliste_fullart_zwilling_ausserhalb_der_liste(page):
+    # Liste nur „Secret Rare“: xy2-100 teilt sich die Cardmarket-Produkt-ID mit der normalen xy2-12 (nicht in der Liste) → Cardmarket-Preis unsicher
+    open_app(page, None, {"pkm-goal": {"series": ["xy"], "types": ["ALL"], "off": [], "name": "", "rar": ["SR"]}})
+    page.click('#tabGoal'); page.wait_for_timeout(800)
+    page.click('#gLoad'); page.wait_for_timeout(3000)
+    txt = page.inner_text('#gGrid')
+    assert 'Charizard EX' in txt and '9,90' not in txt, txt   # nicht der Preis der normalen Karte
     assert page.errors == []
 
 
