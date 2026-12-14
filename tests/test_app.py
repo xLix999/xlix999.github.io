@@ -265,4 +265,5 @@ def test_fehlliste_fuer_cardmarket(page):
     txt = page.input_value('#cmTxt')
     assert '1 M Venusaur EX Shield Tackle Big Hit (XY)' in txt
     assert '1 Zoroark BREAK (Flashfire)' in txt
+    assert '2 Charizard EX Tackle Big Hit (Flashfire)' in txt   # 12 und 100 (gleicher Text) in einer Zeile
     assert page.errors == []

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.31 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.32 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.31</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.32</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -319,7 +319,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.31</p>
+  <p class="small">xLixDex Version 3.32</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -3199,15 +3199,22 @@ async function goalCmExport(){
       lines[i] = ('1 ' + nm + (moves.length ? ' ' + moves.join(' ') : '') + (set ? ' (' + set + ')' : '')).replace(/\s+/g, ' ').trim();
       done++; if (done % 10 === 0 || done === list.length) $('gMsg').textContent = 'Stelle Liste zusammen … ' + done + '/' + list.length;
     });
-    const txt = lines.filter(Boolean).join('\n');
+    /* gleiche Zeilen (z. B. normale Karte + Full Art mit gleichem Text) zusammenfassen; Cardmarket erlaubt max. 150 Einträge pro Wants-Liste */
+    const cnt = new Map();
+    lines.filter(Boolean).forEach(l => { const k = l.replace(/^1 /, ''); cnt.set(k, (cnt.get(k) || 0) + 1); });
+    const uniq = [...cnt].map(([k, n]) => n + ' ' + k), MAXW = 150;
+    const parts = []; for (let i = 0; i < uniq.length; i += MAXW) parts.push(uniq.slice(i, i + MAXW).join('\n'));
+    let part = 0, txt = parts[0];
     $('gMsg').textContent = '';
-    $('modal').innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="cmT"><div><p id="cmT" style="margin:0 0 8px"><b>Fehlliste für Cardmarket</b> (' + list.length + ' Karten)</p>' +
+    $('modal').innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="cmT"><div><p id="cmT" style="margin:0 0 8px"><b>Fehlliste für Cardmarket</b> (' + list.length + ' Karten, ' + uniq.length + ' Zeilen)</p>' +
+      (parts.length > 1 ? '<p class="small" style="margin:0 0 8px">Cardmarket nimmt höchstens 150 Einträge pro Wants-Liste – deshalb ' + parts.length + ' Teile. Lege für jeden Teil eine eigene Wants-Liste an.</p><div class="seg" id="cmParts" style="margin-bottom:8px">' + parts.map((_, i) => '<button data-p="' + i + '" aria-pressed="' + (i === 0) + '">Teil ' + (i + 1) + ' (' + (i * MAXW + 1) + '–' + Math.min(uniq.length, (i + 1) * MAXW) + ')</button>').join('') + '</div>' : '') +
       '<ol class="small" style="margin:0 0 8px;padding-left:18px"><li>Kopieren</li><li>Bei Cardmarket: Kaufen → Wants → Liste öffnen oder neu anlegen → „Deck-Liste hinzufügen“ → einfügen → Hinzufügen</li><li>Unten in der Wants-Liste: „Händler mit den meisten Karten“ oder der Shopping Wizard</li></ol>' +
       '<textarea id="cmTxt" rows="9" readonly style="width:100%;font-size:13px">' + esc(txt) + '</textarea>' +
-      '<p class="small" style="margin:6px 0 0">Cardmarket unterscheidet Drucke mit gleichem Text (z. B. normale Karte und Full Art) nicht immer – die Version bei Bedarf in der Wants-Liste anpassen. Den Mindestzustand stellst du dort für alle Karten auf einmal ein.</p>' +
+      '<p class="small" style="margin:6px 0 0">Drucke mit gleichem Text (z. B. normale Karte und Full Art) kennt Cardmarket nur als eine Karte – sie stehen deshalb in einer Zeile mit Anzahl 2; die Versionen bei Bedarf in der Wants-Liste anpassen. Den Mindestzustand stellst du dort für alle Karten auf einmal ein.</p>' +
       '<div class="acts"><button id="cmClose">Schließen</button><button id="cmOpen">Cardmarket öffnen</button><button class="pri" id="cmCopy">Kopieren</button></div></div></div>';
     $('cmClose').onclick = () => { $('modal').innerHTML = ''; };
     $('cmOpen').onclick = () => window.open('https://www.cardmarket.com/de/Pokemon/Wants', '_blank', 'noopener');
+    if ($('cmParts')) $('cmParts').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; part = +b.dataset.p; txt = parts[part]; $('cmTxt').value = txt; $('cmCopy').textContent = 'Kopieren'; document.querySelectorAll('#cmParts [data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); };
     $('cmCopy').onclick = async () => {
       try { await navigator.clipboard.writeText(txt); $('cmCopy').textContent = '✓ Kopiert'; }
       catch { const t = $('cmTxt'); t.focus(); t.select(); try { document.execCommand('copy'); $('cmCopy').textContent = '✓ Kopiert'; } catch { $('cmCopy').textContent = 'Bitte selbst markieren'; } }
