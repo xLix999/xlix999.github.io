@@ -1,4 +1,4 @@
-# xLixDex – Anleitung für KI-Assistenten (OpenClaw, Claude & Co.)
+# xLixDex – Anleitung für Claude (Übergabe zwischen Chats)
 
 Diese Datei erklärt einem KI-Assistenten alles, was er braucht, um an xLixDex weiterzuarbeiten.
 Besitzer: Felix (GitHub `xLix999`). Er spricht Deutsch – **antworte und schreibe die App-Oberfläche auf Deutsch**.
