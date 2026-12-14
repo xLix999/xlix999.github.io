@@ -13,9 +13,9 @@ PORT = 8765
 VERSION = re.search(r'Version (\d+\.\d+)', open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()).group(1)
 
 # ---------- Testdaten ----------
-SETS = {"xy1": ("XY", [("1", "Venusaur EX"), ("2", "M Venusaur EX"), ("3", "Pikachu"), ("4", "Blastoise EX")]),
+SETS = {"xy1": ("XY", [("1", "Venusaur EX"), ("1a", "Venusaur EX"), ("2", "M Venusaur EX"), ("3", "Pikachu"), ("4", "Blastoise EX")]),
         "xy2": ("Flashfire", [("12", "Charizard EX"), ("13", "M Charizard EX"), ("14", "Zoroark BREAK"), ("15", "Fennekin"), ("100", "Charizard EX")])}
-PRICE = {"xy1-1": 3.2, "xy1-2": 12.5, "xy1-4": 4.0, "xy2-12": 9.9, "xy2-14": 1.1, "xy2-100": 9.9}
+PRICE = {"xy1-1": 3.2, "xy1-1a": 34.0, "xy1-2": 12.5, "xy1-4": 4.0, "xy2-12": 9.9, "xy2-14": 1.1, "xy2-100": 9.9}
 TCP = {"v": "test", "src": "test", "ja": {},
        "en": {"xy1|1": [4, None, 501], "xy1|2": [14, None, 502], "xy1|4": [5, None, 504], "xy2|12": [30, None, 512],
               "xy2|13": [70, None, 513], "xy2|14": [1.2, None, 514], "xy2|15": [0.2, None, 515], "xy2|100": [330, None, 600]}}
@@ -23,7 +23,7 @@ TCP = {"v": "test", "src": "test", "ja": {},
 
 def card(sid, lid, name):
     cid = f"{sid}-{lid}"
-    pricing = {"cardmarket": {"trend": PRICE[cid], "idProduct": (281494 if lid in ("12", "100") else int(lid) + 1000)}} if cid in PRICE else {"cardmarket": None}
+    pricing = {"cardmarket": {"trend": PRICE[cid], "idProduct": (281494 if lid in ("12", "100") else int(re.sub(r'\D', '', lid)) + (5000 if lid.endswith('a') else 1000))}} if cid in PRICE else {"cardmarket": None}
     return {"id": cid, "localId": lid, "name": name, "image": "", "set": {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109}}, "pricing": pricing}
 
 
@@ -40,7 +40,8 @@ def fake_api(route):
         body = {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109},
                 "cards": [{"id": f"{sid}-{l}", "localId": l, "name": n, "image": ""} for l, n in SETS[sid][1]]}
     elif re.search(r'/(en|de)/sets/(xy1|xy2)/\w+$', u):
-        sid, lid = u.rsplit('/', 2)[1], str(int(re.sub(r'\D', '', u.rsplit('/', 1)[1]) or 0))
+        sid, raw = u.rsplit('/', 2)[1], u.rsplit('/', 1)[1]
+        lid = str(int(re.sub(r'\D', '', raw) or 0)) + (raw[-1] if raw[-1].isalpha() else '')
         n = dict(SETS[sid][1]).get(lid)
         if n: body = card(sid, lid, n)
     elif '/cards/' in u:
@@ -215,4 +216,19 @@ def test_binder_seite_mehrere_karten(page, tmp_path):
     assert len(calls) == 1, q                                   # ein einziger KI-Aufruf für die ganze Seite
     col = page.evaluate("JSON.parse(localStorage.getItem('pkm-collection-v1') || '[]').map(x => x.id)")
     assert 'xy2-12' in col and 'xy2-14' in col, q
+    assert page.errors == []
+
+
+def test_zweitdruck_gleiche_nummer_wird_angeboten(page, tmp_path):
+    from PIL import Image
+    img = tmp_path / 'karte.jpg'
+    Image.new('RGB', (630, 880), (180, 180, 180)).save(img)
+    antwort = {"is_card": True, "name": "Venusaur-EX", "name_en": "Venusaur EX", "language": "en", "number": "1", "total": "146", "set_code": "", "hp": "", "illustrator": "", "variant": "normal"}
+    page.route('https://api.anthropic.com/**', lambda r: r.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"},
+               body=json.dumps({"content": [{"type": "text", "text": json.dumps(antwort)}], "usage": {"input_tokens": 1, "output_tokens": 1}})))
+    open_app(page, None, {"pkm-ai": {"key": "sk-ant-test", "model": "haiku"}})
+    page.set_input_files('#photo', str(img))
+    page.wait_for_timeout(6000)
+    q = page.inner_text('#queueBox')
+    assert 'mögliche Karten' in q, q        # normale Karte UND Zweitdruck (1a) stehen zur Auswahl
     assert page.errors == []
