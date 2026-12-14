@@ -61,7 +61,7 @@ def main():
         print('Secret FIREBASE_SA fehlt – nichts zu tun.'); return
     info = json.loads(sa)
     project = info['project_id']
-    creds = service_account.Credentials.from_service_account_info(info, scopes=['https://www.googleapis.com/auth/datastore'])
+    creds = service_account.Credentials.from_service_account_info(info, scopes=['https://www.googleapis.com/auth/cloud-platform', 'https://www.googleapis.com/auth/datastore'])
     fs = AuthorizedSession(creds)
     base = f'https://firestore.googleapis.com/v1/projects/{project}/databases/(default)/documents'
 
