@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.22 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.23 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,13 +49,12 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.22</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.23</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
       <button role="tab" id="tabSets" aria-selected="false">Sets</button>
       <button role="tab" id="tabGoal" aria-selected="false">Checkliste</button>
-      <button role="tab" id="tabSealed" aria-selected="false">Sealed</button>
       <button role="tab" id="tabPf" aria-selected="false">Portfolio</button>
     </div>
   </div>
@@ -204,6 +203,9 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .prices .main{grid-column:1/-1;border-color:var(--yel)}
 .prices .main strong{font-size:32px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
+
+.colsw{margin:0 0 12px;flex-wrap:nowrap}
+.colsw button{flex:1;min-height:42px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .qty{display:flex;align-items:center;gap:8px;margin:12px 0}
 .qty button{width:44px;padding:0}
@@ -258,6 +260,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .modal .acts button{flex:1}
 </style>
 <main id="viewCol" class="wrap" hidden>
+  <div class="seg colsw" role="group" aria-label="Karten oder Sealed"><button data-cs="col" aria-pressed="true">Karten</button><button data-cs="sealed" aria-pressed="false">Sealed</button></div>
   <details class="ai acc" id="accBox">
     <summary>Konto: <span id="accState" class="aistate">nicht eingerichtet</span></summary>
     <div id="accSetup">
@@ -314,7 +317,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.22</p>
+  <p class="small">xLixDex Version 3.23</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -465,6 +468,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 #slList{display:grid;gap:8px;margin-top:12px}
 </style>
 <main id="viewSealed" class="wrap" hidden>
+  <div class="seg colsw" role="group" aria-label="Karten oder Sealed"><button data-cs="col" aria-pressed="true">Karten</button><button data-cs="sealed" aria-pressed="false">Sealed</button></div>
   <div class="slsum">
     <div class="big"><span>Sealed-Wert</span><strong id="slVal">0 €</strong></div>
     <div><span>Produkte</span><strong id="slCnt">0</strong></div>
@@ -998,9 +1002,10 @@ async function findByName(tokens, langs){
 function show(v){
   $('viewScan').hidden = v !== 'scan'; $('viewCol').hidden = v !== 'col'; $('viewPf').hidden = v !== 'pf'; $('viewGoal').hidden = v !== 'goal'; $('viewSets').hidden = v !== 'sets';
   $('tabSets').setAttribute('aria-selected', v === 'sets');
-  $('viewSealed').hidden = v !== 'sealed'; $('tabSealed').setAttribute('aria-selected', v === 'sealed');
+  $('viewSealed').hidden = v !== 'sealed';
+  if (v === 'col' || v === 'sealed'){ store.set('pkm-colsub', v); document.querySelectorAll('.colsw [data-cs]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cs === v)); }
   try { const t = document.querySelector('.tabs [aria-selected=true]'); t && t.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch {}
-  $('tabScan').setAttribute('aria-selected', v === 'scan'); $('tabCol').setAttribute('aria-selected', v === 'col'); $('tabPf').setAttribute('aria-selected', v === 'pf'); $('tabGoal').setAttribute('aria-selected', v === 'goal');
+  $('tabScan').setAttribute('aria-selected', v === 'scan'); $('tabCol').setAttribute('aria-selected', v === 'col' || v === 'sealed'); $('tabPf').setAttribute('aria-selected', v === 'pf'); $('tabGoal').setAttribute('aria-selected', v === 'goal');
   if (v === 'col') renderCol();
   if (v === 'pf') renderPf();
   if (v === 'goal') openGoal();
@@ -1009,11 +1014,11 @@ function show(v){
   window.scrollTo(0, 0);
 }
 $('tabScan').onclick = () => show('scan');
-$('tabCol').onclick = () => show('col');
+$('tabCol').onclick = () => show(store.get('pkm-colsub', 'col') === 'sealed' ? 'sealed' : 'col');
+document.querySelectorAll('.colsw').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('[data-cs]'); if (b) show(b.dataset.cs); }));
 $('tabPf').onclick = () => show('pf');
 $('tabGoal').onclick = () => show('goal');
 $('tabSets').onclick = () => show('sets');
-$('tabSealed').onclick = () => show('sealed');
 
 const status = (msg, err) => { const s = $('status'); s.textContent = msg || ''; s.className = 'status' + (err ? ' err' : ''); };
 
