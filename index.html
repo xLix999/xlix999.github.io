@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.36 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.37 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.36</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.37</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -374,6 +374,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <div class="seg" id="gTypes" role="group" aria-label="Kartentypen"></div>
     <label class="lbl" for="gName">Nur Karten mit diesem Namen (optional, englisch)</label>
     <input id="gName" placeholder="z. B. Charizard" autocomplete="off">
+    <label class="toggle" style="margin-top:8px;justify-content:flex-start"><input type="checkbox" id="gAsia"> Auch asiatische Karten (JP, CN, TH, ID) – mit Namen</label>
     <details style="margin-top:12px"><summary id="gSetsSum" class="small" style="cursor:pointer">Sets auswählen</summary><div class="gsets" id="gSets"></div></details>
     <button class="pri" id="gLoad" style="width:100%;margin-top:12px">Checkliste laden</button>
   </details>
@@ -614,7 +615,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.36</p>
+    <p class="small">xLixDex Version 3.37</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -2993,16 +2994,16 @@ let sIdx = null, sLoading = null, sLang = store.get('pkm-slang', 'west');
 const sIdxBy = {}, sLoadBy = {};
 /* Asiatische Set-Listen (Japanisch, Koreanisch, Chinesisch, Thai, Indonesisch) – geordnet nach Serien der jeweiligen Sprache */
 async function loadSetIndexLang(lang){
-  const key = 'pkm-setidx-' + lang, cached = store.get(key, null);
+  const key = 'pkm-setidx2-' + lang, cached = store.get(key, null);
   if (cached && Date.now() - cached.t < 3 * 864e5) return cached.d;
   const [sets, ser] = await Promise.all([api('sets', lang), api('series', lang).catch(() => [])]);
   const series = Array.isArray(ser) ? ser : [];
   const det = await Promise.all(series.map(x => api('series/' + encodeURIComponent(x.id), lang).catch(() => null)));
-  const serOf = {}, ord = {};
+  const serOf = {}, ord = {}, serIdOf = {};
   /* Reihenfolge innerhalb einer Serie: nach der Nummer im Set-Kürzel (SV1 … SV6a), damit „Neueste zuerst“ passt */
   const setNo = id => { const m = String(id).match(/(\d+)/); return m ? +m[1] : 0; };
-  det.forEach((d, i) => (d && d.sets || []).slice().sort((a, b) => setNo(a.id) - setNo(b.id) || String(a.id).localeCompare(String(b.id))).forEach((st, j) => { serOf[st.id] = series[i].name; ord[st.id] = i * 1000 + j; }));
-  const d = (sets || []).map((x, j) => ({ id: x.id, name: x.name, en: '', logo: x.logo || '', symbol: x.symbol || '', off: (x.cardCount && (x.cardCount.official || x.cardCount.total)) || 0, total: (x.cardCount && x.cardCount.total) || 0, ser: serOf[x.id] || 'Weitere Sets', ord: ord[x.id] != null ? ord[x.id] : 900000 + j, lang }));
+  det.forEach((d, i) => (d && d.sets || []).slice().sort((a, b) => setNo(a.id) - setNo(b.id) || String(a.id).localeCompare(String(b.id))).forEach((st, j) => { serOf[st.id] = series[i].name; serIdOf[st.id] = series[i].id; ord[st.id] = i * 1000 + j; }));
+  const d = (sets || []).map((x, j) => ({ id: x.id, serId: serIdOf[x.id] || '', name: x.name, en: '', logo: x.logo || '', symbol: x.symbol || '', off: (x.cardCount && (x.cardCount.official || x.cardCount.total)) || 0, total: (x.cardCount && x.cardCount.total) || 0, ser: serOf[x.id] || 'Weitere Sets', ord: ord[x.id] != null ? ord[x.id] : 900000 + j, lang }));
   store.set(key, { t: Date.now(), d });
   return d;
 }
@@ -3151,7 +3152,7 @@ async function setupGoal(){
   if (!Array.isArray(goal.series)) goal.series = [goal.series || 'xy'];
   renderSerChips();
   $('gTypes').innerHTML = GOAL_TYPES.map(t => '<button type="button" data-t="' + t[0] + '" aria-pressed="' + goal.types.includes(t[0]) + '">' + esc(t[1]) + '</button>').join('');
-  $('gName').value = goal.name || '';
+  $('gName').value = goal.name || ''; $('gAsia').checked = goal.asia !== false;
   $('gLang').innerHTML = LANGS.map(([c, n]) => '<option value="' + c + '">Antippen: + ' + esc(n) + '</option>').join('');
   $('gLang').value = L[lastLang] ? lastLang : 'de';
   await renderGoalSets();
@@ -3174,7 +3175,7 @@ function goalSummary(){
   const sers = gSer(), nm = id => ((gSerList || []).find(x => x[0] === id) || [, id])[1];
   const sn = gSerList && sers.length >= gSerList.length ? 'Alle Ären' : sers.length > 3 ? sers.length + ' Ären' : sers.map(nm).join(', ');
   const tn = goal.types.map(t => (GOAL_TYPES.find(x => x[0] === t) || [, t])[1]).join(', ');
-  $('gSum').textContent = (sn || 'keine Ära') + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '') + (goal.minCond ? ' · ' + (goal.minCond === 'G' ? 'nur gegradet' : 'mind. ' + goal.minCond) : '');
+  $('gSum').textContent = (sn || 'keine Ära') + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '') + (goal.minCond ? ' · ' + (goal.minCond === 'G' ? 'nur gegradet' : 'mind. ' + goal.minCond) : '') + (goal.asia !== false && goal.name ? ' · + Asien' : '');
 }
 async function openGoal(){
   await setupGoal();
@@ -3204,11 +3205,47 @@ let gAuto = null;
 function goalAutoNext(min){
   clearTimeout(gAuto); gAuto = null;
   if (!gCards || !pwOn()) return '';
-  const left = gCards.filter(g => (g.price == null || g.src === 'tcp') && (g.src === 'amb' || g.amb || !pcache[g.id] || pcache[g.id][2] !== 'none')).length;
+  const left = gCards.filter(g => !g.asia && (g.price == null || g.src === 'tcp') && (g.src === 'amb' || g.amb || !pcache[g.id] || pcache[g.id][2] !== 'none')).length;
   if (!left) return '';
   gAuto = setTimeout(() => loadGoal(true), min * 60000);
   const at = new Date(Date.now() + min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   return ' Die App holt für ' + left + ' Karten den Cardmarket-Preis automatisch nach – nächste Runde um ' + at + ' Uhr (solange die App offen ist, auf jedem Gerät).';
+}
+/* ---------- Asiatische Karten in der Checkliste (über die Pokédex-Nummer des gesuchten Namens) ---------- */
+const GOAL_ASIA = ['ja', 'zh-tw', 'zh-cn', 'th', 'id'];
+const ERA_ASIA = { base: ['PMCG'], neo: ['neo'], ecard: ['e'], ex: ['ADV', 'PCG'], dp: ['DP'], pl: ['DPt'], hgss: ['L'], bw: ['BW'], xy: ['XY'], sm: ['SM'], swsh: ['S'], sv: ['SV'] };
+/* Asiatische Namen haben Zusätze ohne Leerzeichen („ゼルネアスEX“, „MリザードンEX“) – für die Typ-Filter angleichen */
+const asiaTypeName = n => String(n || '').replace(/^M(?=[^\sA-Za-z])/, 'M ').replace(/\s*(EX|ex|GX|BREAK|VMAX|VSTAR|V|LV\.X)$/, ' $1');
+const goalTypeOk = name => goal.types.some(t => { const g = GOAL_TYPES.find(x => x[0] === t); return g && g[2].test(name); });
+async function goalAsia(list){
+  if (goal.asia === false || !goal.name) return 0;
+  let en = []; try { en = ((await api('cards?name=' + encodeURIComponent(goal.name), 'en')) || []).filter(realCard); } catch {}
+  const nq = norm(goal.name), probe = en.find(c => norm(c.name).startsWith(nq)) || en[0];
+  if (!probe) return 0;
+  let dex = []; try { const f = await cardEn(probe.id); dex = (f && f.dexId) || []; } catch {}
+  if (!dex.length) return 0;
+  const allEras = gSerList && gSer().length >= gSerList.length;
+  const eras = new Set(gSer().flatMap(id => ERA_ASIA[id] || []));
+  const [tcp, fx] = await Promise.all([loadTcp(), getUsdEur()]);
+  const out = [];
+  await Promise.all(GOAL_ASIA.map(async lg => {
+    let cards = []; try { cards = ((await api('cards?dexId=eq:' + dex[0], lg)) || []).filter(realCard); } catch {}
+    if (!cards.length) return;
+    let idx = []; try { idx = await setsFor(lg); } catch {}
+    const setInfo = new Map(idx.map(x => [x.id, x]));
+    cards.forEach(c => {
+      const sid = setOf(c.id), si = setInfo.get(sid);
+      if (!allEras && !(si && eras.has(si.serId))) return;
+      if (!goalTypeOk(asiaTypeName(c.name))) return;
+      const v = lg === 'ja' && tcp && tcp.ja && tcp.ja[sid + '|' + numKey(c.localId)];
+      out.push({ id: c.id, name: c.name, localId: c.localId, setId: sid, setName: (si && si.name) || sid, setIdx: 50000 + ((si && si.ord) || 0), image: c.image,
+        price: v && (v[0] || v[1]) ? Math.round((v[0] || v[1]) * (fx || 0.92) * 100) / 100 : null, src: v && (v[0] || v[1]) ? 'tcp' : null, asia: lg });
+    });
+  }));
+  try { await tcpAsiaImg(out); } catch {}
+  out.forEach(c => { c.img = safeImg(c.image); delete c.image; });
+  list.push(...out);
+  return out.length;
 }
 async function loadGoal(auto){
   if (gBusy) return; gBusy = true;
@@ -3223,9 +3260,10 @@ async function loadGoal(auto){
     const det = await Promise.all(sets.map(x => apiCached('sets/' + encodeURIComponent(x.id), 'en').catch(() => null)));
     const list = [];
     det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name)) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
-    if (!list.length) throw new Error('Keine Karten gefunden – andere Typen oder Sets wählen.');
+    if (!list.length && !(goal.asia !== false && goal.name)) throw new Error('Keine Karten gefunden – andere Typen oder Sets wählen.');
     gCards = list; if (!auto) renderGoal();
     noteTwins(list).then(ch => { if (ch && gCards === list) renderGoal(true); });
+    goalAsia(list).then(n => { if (n && gCards === list) renderGoal(true); }).catch(() => {});
     /* Preise: aus dem Zwischenspeicher (1 Tag), sonst von TCGdex; was dort fehlt, portionsweise über PokéWallet (Zwischenspeicher 7 Tage) */
     const now = Date.now(), need = [];
     list.forEach(g => { const pc = pcache[g.id]; if (pc && now - pc[1] < (pc[2] === 'pw' ? 7 : 1) * PDAY){ g.price = pc[0]; g.src = pc[2]; g.pid = pc[3] || null; } else need.push(g); });
@@ -3246,7 +3284,7 @@ async function loadGoal(auto){
     const tcpd = await loadTcp();
     if (tcpd){ const fx = await getUsdEur(); list.forEach(g => { if (g.price != null) return; const v = tcpd.en[g.setId + '|' + numKey(g.localId)]; if (v && (v[0] || v[1])){ g.amb = g.src === 'amb'; g.price = Math.round((v[0] || v[1]) * fx * 100) / 100; g.src = 'tcp'; } }); }
     pcacheSave(); renderGoal();
-    const noP = list.filter(g => (g.price == null || g.src === 'tcp') && (!pcache[g.id] || pcache[g.id][2] !== 'none' || now - pcache[g.id][1] > 7 * PDAY));
+    const noP = list.filter(g => !g.asia && (g.price == null || g.src === 'tcp') && (!pcache[g.id] || pcache[g.id][2] !== 'none' || now - pcache[g.id][1] > 7 * PDAY));
     if (noP.length && pwOn()){
       noP.sort((a, b) => ((b.src === 'amb' || b.amb) - (a.src === 'amb' || a.amb)) || ((a.price == null) - (b.price == null)) * -1);
       const batch = noP.slice(0, 25); let k = 0;
@@ -3279,7 +3317,7 @@ function condOk(x){
   if (!x.cond) return goal.condUnk !== false;
   return (COND_RANK[x.cond] ?? 9) <= COND_RANK[m];
 }
-const goodQty = id => col.filter(x => x.id === id && condOk(x)).reduce((a, x) => a + x.qty, 0);
+const goodQty = (id, lg) => col.filter(x => x.id === id && (lg ? x.lang === lg : !isAsia(x.lang)) && condOk(x)).reduce((a, x) => a + x.qty, 0);
 const lowConds = id => [...new Set(col.filter(x => x.id === id && !condOk(x)).map(x => x.cond || 'ohne Zustand'))];
 /* Checkliste: Preise passend zur Mindestqualität (z. B. „ab Light Played“ → LP-Preis) */
 const gQ = () => goal.minCond && COND_FIX[goal.minCond] ? goal.minCond : null;
@@ -3312,7 +3350,7 @@ async function goalCondFetch(rows){
 let gMissRows = [], gSelMode = false, gSel = new Set(store.get('pkm-gsel', []));
 const gSelSave = () => store.set('pkm-gsel', [...gSel]);
 async function goalCmExport(){
-  const list = gSel.size ? (gCards || []).filter(c => gSel.has(c.id)) : gMissRows.slice();
+  const list = (gSel.size ? (gCards || []).filter(c => gSel.has(c.id)) : gMissRows.slice()).filter(c => !c.asia);
   if (!list.length){ $('gMsg').textContent = 'Es fehlt keine Karte – nichts zu exportieren.'; return; }
   $('gCmList').disabled = true;
   try {
@@ -3350,7 +3388,7 @@ async function goalCmExport(){
 function renderGoal(noFetch){
   if (!gCards) return;
   if (gQ() && !tcpData){ loadTcp().then(() => renderGoal()); }
-  const owned = c => goodQty(c.id);
+  const owned = c => goodQty(c.id, c.asia);
   $('gCond').value = goal.minCond || ''; $('gUnk').checked = goal.condUnk !== false; $('gUnkL').hidden = !goal.minCond || goal.minCond === 'G';
   const have = gCards.filter(c => owned(c) > 0), miss = gCards.filter(c => !owned(c));
   $('gStats').hidden = false; $('gCtl').hidden = false;
@@ -3376,8 +3414,8 @@ function renderGoal(noFetch){
     const q = owned(c);
     const sl = gSel.has(c.id);
     return '<button class="cand' + (q ? ' own' : '') + (sl ? ' sel' : '') + '" data-id="' + esc(c.id) + '" aria-pressed="' + (gSelMode ? sl : 'false') + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
-      (c.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(c.img, 'low')) + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + (sl ? '<span class="selck">✓</span>' : '') + cmBtn(c.name, c.id) +
-      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(gPrice(c)) + (gQ() ? ' <small>' + esc(gQ()) + (ratioKnown(gTpid(c), gQ()) ? '' : ' ≈') + '</small>' : '') + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
+      (c.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(c.img, 'low')) + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + (sl ? '<span class="selck">✓</span>' : '') + cmBtn(c.name, c.id, c.asia) +
+      '<b>' + esc(c.name) + '</b><small>' + (c.asia ? '<span class="badge">' + esc(L[c.asia].s) + '</span> ' : '') + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(gPrice(c)) + (gQ() ? ' <small>' + esc(gQ()) + (ratioKnown(gTpid(c), gQ()) ? '' : ' ≈') + '</small>' : '') + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
   if (!noFetch) goalCondFetch(rows.slice(0, Math.min(gLimit, 24)).filter(c => !owned(c)));
@@ -3392,6 +3430,7 @@ $('gSeries').addEventListener('click', async e => {
 });
 $('gSets').addEventListener('change', e => { const i = e.target; if (!i.value) return; goal.off = i.checked ? goal.off.filter(x => x !== i.value) : goal.off.concat(i.value); renderGoalSets(); });
 $('gName').oninput = () => { goal.name = $('gName').value.trim(); goalSummary(); };
+$('gAsia').onchange = () => { goal.asia = $('gAsia').checked; goalSummary(); };
 $('gLoad').onclick = () => { goal.name = $('gName').value.trim(); goalSave(); gCards = null; gLimit = 240; loadGoal(); };
 $('gCtl').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b){ gShow = b.dataset.g; gLimit = 240; renderGoal(); } });
 $('gSort').onchange = () => { store.set('pkm-gsort', $('gSort').value); renderGoal(); };
@@ -3439,7 +3478,8 @@ $('gGrid').addEventListener('click', async e => {
   const b = e.target.closest('.cand'); if (!b || b.classList.contains('busy')) return;
   b.classList.add('busy');
   try {
-    const lang = $('gLang').value || 'de';
+    const gE = gCards && gCards.find(x => x.id === b.dataset.id);
+    const lang = (gE && gE.asia) || $('gLang').value || 'de';
     const c = await getCard(b.dataset.id, lang);
     if (!c){ $('gMsg').textContent = 'Karte nicht gefunden.'; return; }
     const en = addToCol(c, 'normal', 1); gLast = en.uid;

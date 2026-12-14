@@ -17,7 +17,7 @@ SETS = {"xy1": ("XY", [("1", "Venusaur EX"), ("1a", "Venusaur EX"), ("2", "M Ven
         "xy2": ("Flashfire", [("12", "Charizard EX"), ("13", "M Charizard EX"), ("14", "Zoroark BREAK"), ("15", "Fennekin"), ("100", "Charizard EX")])}
 PRICE = {"xy1-1": 3.2, "xy1-1a": 34.0, "xy1-2": 12.5, "xy1-4": 4.0, "xy2-12": 9.9, "xy2-14": 1.1, "xy2-100": 9.9}
 TCP = {"v": "test", "src": "test",
-       "ja": {"SV2a|6": [1.5, None, 777001], "SV2a|201": [300, None, 777201]},
+       "ja": {"SV2a|6": [1.5, None, 777001], "SV2a|201": [300, None, 777201], "SV2a|9": [10, None, 777009]},
        "en": {"xy1|1": [4, None, 501], "xy1|2": [14, None, 502], "xy1|4": [5, None, 504], "xy2|12": [30, None, 512],
               "xy2|13": [70, None, 513], "xy2|14": [1.2, None, 514], "xy2|15": [0.2, None, 515], "xy2|100": [330, None, 600]}}
 
@@ -26,6 +26,7 @@ def card(sid, lid, name):
     cid = f"{sid}-{lid}"
     pricing = {"cardmarket": {"trend": PRICE[cid], "idProduct": (281494 if lid in ("12", "100") else int(re.sub(r'\D', '', lid)) + (5000 if lid.endswith('a') else 1000))}} if cid in PRICE else {"cardmarket": None}
     return {"id": cid, "localId": lid, "name": name, "image": "", "set": {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109}}, "pricing": pricing,
+            "dexId": [9] if "Blastoise" in name else [1],
             "attacks": [{"name": "Tackle"}, {"name": "Big Hit"}] if "EX" in name else [], "abilities": [{"name": "Shield"}] if name.startswith("M ") else []}
 
 
@@ -51,6 +52,10 @@ def fake_api(route):
         lid = str(int(re.sub(r'\D', '', raw) or 0)) + (raw[-1] if raw[-1].isalpha() else '')
         n = dict(SETS[sid][1]).get(lid)
         if n: body = card(sid, lid, n)
+    elif 'cards?name=' in u and '/en/' in u: body = [{"id": "xy1-4", "localId": "4", "name": "Blastoise EX"}]
+    elif 'cards?dexId=eq:9' in u and '/ja/' in u: body = [{"id": "SV2a-009", "localId": "009", "name": "カメックスex"}, {"id": "S12a-030", "localId": "030", "name": "カメックス"}]
+    elif 'cards?dexId=eq:9' in u: body = []
+    elif '/ja/cards/SV2a-009' in u: body = {"id": "SV2a-009", "localId": "009", "name": "カメックスex", "image": "", "set": {"id": "SV2a", "name": "ポケモンカード151", "cardCount": {"official": 165, "total": 210}}}
     elif '/cards/' in u:
         cid = u.rsplit('/', 1)[1]
         if '-' in cid:
@@ -331,4 +336,22 @@ def test_asiatische_fotos_und_cardmarket_link(page):
     p2 = neu.value
     p2.wait_for_url(re.compile('cardmarket'), timeout=8000)
     assert p2.url == 'https://www.cardmarket.com/de/Pokemon/Products/Singles/Pokemon-Card-151/Charizard-V1-sv2a006'
+    assert page.errors == []
+
+
+def test_checkliste_mit_asiatischen_karten(page):
+    open_app(page, [item("b", "xy1-1", "1", 3.0)], {"pkm-goal": {"series": ["xy", "sv"], "types": ["EX", "ex"], "off": [], "name": "Blastoise"}})
+    page.click('#tabGoal')
+    page.wait_for_timeout(600)
+    assert page.is_checked('#gAsia')
+    page.click('#gLoad')
+    page.wait_for_timeout(4000)
+    grid = page.inner_text('#gGrid')
+    assert 'Blastoise EX' in grid
+    assert 'カメックスex' in grid and 'JP' in grid          # japanische ex-Karte (SV-Ära) mit Sprach-Kennzeichen
+    assert 'カメックス\n' not in grid                        # normale Karte ohne ex fällt raus
+    page.click('#gGrid .cand[data-id="SV2a-009"]')
+    page.wait_for_timeout(1500)
+    col = page.evaluate("JSON.parse(localStorage.getItem('pkm-collection-v1')).map(x => x.id + ':' + x.lang)")
+    assert 'SV2a-009:ja' in col                                # als japanische Karte hinzugefügt
     assert page.errors == []
