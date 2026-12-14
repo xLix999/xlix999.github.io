@@ -67,7 +67,11 @@ def main():
 
     # alle Karten aller Konten (Collection-Group-Abfrage über users/*/cards)
     r = fs.post(base + ':runQuery', json={'structuredQuery': {'from': [{'collectionId': 'cards', 'allDescendants': True}]}}, timeout=120)
-    r.raise_for_status()
+    if not r.ok:
+        try: err = r.json()
+        except Exception: err = r.text[:300]
+        msg = err[0].get('error', err) if isinstance(err, list) and err else err.get('error', err) if isinstance(err, dict) else err
+        sys.exit(f'Firestore-Abfrage abgelehnt (HTTP {r.status_code}): {json.dumps(msg, ensure_ascii=False)[:600]}')
     users = {}
     for row in r.json():
         d = row.get('document')
