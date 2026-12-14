@@ -194,6 +194,19 @@ def test_android_installieren(page):
     assert page.errors == []
 
 
+def test_design_umschalten(page):
+    open_app(page)
+    assert page.evaluate("document.documentElement.dataset.look") == 'apple'
+    assert page.evaluate("getComputedStyle(document.querySelector('.tabs')).position") == 'fixed'   # Tab-Leiste unten
+    page.click('#menuBtn')
+    page.click('#thLook [data-l="classic"]')
+    assert page.evaluate("document.documentElement.dataset.look") == 'classic'
+    assert page.evaluate("getComputedStyle(document.querySelector('.tabs')).position") != 'fixed'
+    page.reload(); page.wait_for_timeout(400)
+    assert page.evaluate("document.documentElement.dataset.look") == 'classic'   # bleibt gespeichert
+    assert page.errors == []
+
+
 def test_checkliste_mindestqualitaet(page):
     col = [item("a", "xy2-13", "13", 41.5, cond="LP"), item("b", "xy1-1", "1", 3.0)]
     open_app(page, col)

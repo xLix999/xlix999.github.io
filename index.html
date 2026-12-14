@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.44 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.45 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>xLixDex</title>
 <meta name="apple-mobile-web-app-title" content="xLixDex">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,15 +13,15 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <meta name="application-name" content="xLixDex">
-<meta name="theme-color" content="#2a75bb">
+<meta name="theme-color" content="#f2f2f7">
 <meta name="color-scheme" content="light">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
 <script>
 (function(){ try { var t = JSON.parse(localStorage.getItem('pkm-theme') || '{}'), d = document.documentElement;
   if (t.acc && t.acc !== 'pokemon') d.setAttribute('data-acc', t.acc);
   var dark = t.mode === 'dark' || (t.mode !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-  if (dark) d.setAttribute('data-dark', ''); } catch (e) {} })();
+  if (dark) d.setAttribute('data-dark', '');
+  d.setAttribute('data-look', t.look === 'classic' ? 'classic' : 'apple');
+  if (t.look === 'classic') document.write('<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">'); } catch (e) {} })();
 </script>
 <style>
 :root[data-acc=glurak]{--blue:#d9480f;--blue2:#a83a0c;--yel:#ffd43b}
@@ -64,17 +64,18 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{background:transparent;border:0;color:#fff;border-radius:12px 12px 0 0;opacity:.85;flex:1 0 auto;white-space:nowrap;padding:0 10px;font-size:14px}
 #tabCount{display:none}
+.tabs button svg{display:none}
 .tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.44</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.45</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
-      <button role="tab" id="tabScan" aria-selected="true">Scan</button>
-      <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
-      <button role="tab" id="tabSets" aria-selected="false">Sets</button>
-      <button role="tab" id="tabGoal" aria-selected="false">Checkliste</button>
-      <button role="tab" id="tabPf" aria-selected="false">Portfolio</button>
+      <button role="tab" id="tabScan" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="7.5" width="7" height="9" rx="1.3"/></svg><span>Scan</span></button>
+      <button role="tab" id="tabCol" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.5" width="11.5" height="15.5" rx="2"/><path d="M5 7v11.5a2 2 0 0 0 2 2h8.5"/></svg><span>Sammlung</span> <span id="tabCount"></span></button>
+      <button role="tab" id="tabSets" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg><span>Sets</span></button>
+      <button role="tab" id="tabGoal" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M3.8 6.5l1.4 1.4L7.6 5.3M3.8 12l1.4 1.4 2.4-2.6M3.8 17.5l1.4 1.4 2.4-2.6"/></svg><span>Checkliste</span></button>
+      <button role="tab" id="tabPf" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17.5l5-5.2 3.8 3 7.2-8"/><path d="M15 7.3h4.5v4.5"/></svg><span>Portfolio</span></button>
     </div>
   </div>
 </header>
@@ -563,6 +564,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </details>
     <h3 class="mh">Darstellung</h3>
     <div class="ai">
+      <span class="lbl">Design</span>
+      <div class="seg" id="thLook" role="group" aria-label="Design"><button data-l="apple">Apple</button><button data-l="classic">Klassisch</button></div>
       <span class="lbl">Modus</span>
       <div class="seg" id="thMode" role="group" aria-label="Hell oder dunkel"><button data-m="auto">Auto</button><button data-m="light">Hell</button><button data-m="dark">Dunkel</button></div>
       <span class="lbl">Farbe</span>
@@ -617,7 +620,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.44</p>
+    <p class="small">xLixDex Version 3.45</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -634,6 +637,83 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .thacc .sw{width:26px;height:26px;border-radius:999px;flex:none;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)}
 #thMode button{flex:1}
 #thMode button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+</style>
+<style id="appleLook">
+/* ===== Apple-Look (v3.45): Systemschrift, ruhige Flächen, Milchglas-Leisten, Tab-Leiste unten ===== */
+:root:where([data-look=apple]){--bg:#f2f2f7;--card:#fff;--line:rgba(60,60,67,.13);--ink:#1c1c1e;--mute:#6e6e73;--fill:rgba(118,118,128,.12);--fill2:rgba(118,118,128,.2);--ok:#248a3d;--red:#d70015;--red2:#a50011;--yel:#ffcc00;--tint:var(--blue);--sh:0 1px 2px rgba(0,0,0,.04),0 2px 10px rgba(0,0,0,.035);--glass:rgba(249,249,251,.78)}
+:root:where([data-look=apple]):not([data-acc]),:root:where([data-look=apple])[data-acc=pokemon]{--blue:#0071e3;--blue2:#0062c4}
+:root:where([data-look=apple])[data-dark]{--bg:#000;--card:#1c1c1e;--line:rgba(84,84,88,.55);--ink:#f5f5f7;--mute:#98989f;--fill:rgba(118,118,128,.24);--fill2:rgba(118,118,128,.36);--ok:#30d158;--red:#ff453a;--red2:#ff6961;--tint:var(--blue2);--sh:none;--glass:rgba(22,22,24,.78)}
+:root:where([data-look=apple])[data-dark]:not([data-acc]),:root:where([data-look=apple])[data-dark][data-acc=pokemon]{--blue:#0a84ff;--blue2:#4da3ff}
+:where(:root[data-look=apple]) body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.008em;padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+:where(:root[data-look=apple]) #pfChart text{font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+:where(:root[data-look=apple]) h1,:where(:root[data-look=apple]) h2,:where(:root[data-look=apple]) h3,:where(:root[data-look=apple]) .qh,:where(:root[data-look=apple]) .detail h2{letter-spacing:-.022em}
+:where(:root[data-look=apple]) a{color:var(--tint)}
+
+/* Knöpfe & Felder */
+:where(:root[data-look=apple]) button{border:0;background:var(--fill);border-radius:12px;font-weight:600;transition:transform .12s,background .15s,opacity .15s}
+:where(:root[data-look=apple]) button:active{transform:scale(.97);opacity:.85}
+:where(:root[data-look=apple]) button.pri{background:var(--blue);color:#fff}
+:where(:root[data-look=apple]) button.yel{background:var(--yel);color:#3a2b00}
+:where(:root[data-look=apple]) input,:where(:root[data-look=apple]) select,:where(:root[data-look=apple]) textarea{border:0;background:var(--fill);border-radius:11px}
+:where(:root[data-look=apple]) .card input,:where(:root[data-look=apple]) .ai input,:where(:root[data-look=apple]) .ai select,:where(:root[data-look=apple]) .menu input,:where(:root[data-look=apple]) .menu select{background:var(--fill)}
+:where(:root[data-look=apple]) select{-webkit-appearance:none;appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+:where(:root[data-look=apple]) button:focus-visible,:where(:root[data-look=apple]) input:focus-visible,:where(:root[data-look=apple]) select:focus-visible,:where(:root[data-look=apple]) a:focus-visible{outline:3px solid color-mix(in srgb,var(--tint) 55%,transparent);outline-offset:2px}
+
+/* Segment-Schalter wie in iOS */
+:where(:root[data-look=apple]) .seg{background:var(--fill);padding:2px;border-radius:11px;gap:2px}
+:where(:root[data-look=apple]) .seg button{background:transparent;min-height:36px;border-radius:9px;font-weight:500}
+:where(:root[data-look=apple]) .seg button[aria-pressed=true],:where(:root[data-look=apple]) #thMode button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.05);font-weight:600}
+:root:where([data-look=apple])[data-dark] .seg button[aria-pressed=true],:root:where([data-look=apple])[data-dark] #thMode button[aria-pressed=true]{background:#636366}
+:where(:root[data-look=apple]) #thMode{background:var(--fill);padding:2px;border-radius:11px;gap:2px}
+:where(:root[data-look=apple]) #thMode button{background:transparent;min-height:36px;border-radius:9px}
+
+/* Schalter statt Häkchen */
+:where(:root[data-look=apple]) .toggle{background:var(--card);border:0;justify-content:space-between;box-shadow:var(--sh);border-radius:12px;font-weight:500}
+:where(:root[data-look=apple]) .toggle input[type=checkbox]{-webkit-appearance:none;appearance:none;width:51px;min-height:31px;height:31px;border-radius:999px;background:var(--fill2);position:relative;flex:none;margin:0;order:2;padding:0;border:0;cursor:pointer;transition:background .2s}
+:where(:root[data-look=apple]) .toggle input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .2s}
+:where(:root[data-look=apple]) .toggle input[type=checkbox]:checked{background:#34c759}
+:where(:root[data-look=apple]) .toggle input[type=checkbox]:checked::after{transform:translateX(20px)}
+
+/* Karten/Flächen: ohne Rahmen, weicher Schatten */
+:where(:root[data-look=apple]) .ai,:where(:root[data-look=apple]) .sum div,:where(:root[data-look=apple]) .item,:where(:root[data-look=apple]) .tile,:where(:root[data-look=apple]) .qi,:where(:root[data-look=apple]) .cand,:where(:root[data-look=apple]) .detail,:where(:root[data-look=apple]) .srow,:where(:root[data-look=apple]) .prices div{border-color:transparent;box-shadow:var(--sh)}
+:where(:root[data-look=apple]) .ai,:where(:root[data-look=apple]) .detail{border-radius:16px}
+:where(:root[data-look=apple]) .item,:where(:root[data-look=apple]) .tile,:where(:root[data-look=apple]) .qi,:where(:root[data-look=apple]) .srow,:where(:root[data-look=apple]) .sum div{border-radius:14px}
+:where(:root[data-look=apple]) .prices div{background:var(--fill);box-shadow:none}
+:where(:root[data-look=apple]) .prices .main{background:color-mix(in srgb,var(--yel) 22%,var(--card));border-color:transparent}
+:where(:root[data-look=apple]) .sum .big{background:var(--card);color:var(--ink);border-color:transparent}
+:where(:root[data-look=apple]) .sum .big span{color:var(--mute);opacity:1}
+:where(:root[data-look=apple]) .sum .big strong{color:var(--tint)}
+:where(:root[data-look=apple]) .badge{border-radius:5px;font-weight:700}
+:where(:root[data-look=apple]) .cand img,:where(:root[data-look=apple]) .tile img,:where(:root[data-look=apple]) .item img,:where(:root[data-look=apple]) .qi img{background:var(--fill)}
+:where(:root[data-look=apple]) .srow .bar3,:where(:root[data-look=apple]) .gprog{background:var(--fill)}
+:where(:root[data-look=apple]) .srow .bar3 i{background:var(--tint)}
+:where(:root[data-look=apple]) .modal{background:rgba(0,0,0,.4);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+:where(:root[data-look=apple]) .modal>div{background:var(--card);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+
+/* Kopfzeile: Milchglas, dunkle Schrift */
+:where(:root[data-look=apple]) header{background:transparent;color:var(--ink);padding:10px 0 10px;isolation:isolate}
+:where(:root[data-look=apple]) header::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
+:where(:root[data-look=apple]) header h1{font-size:28px;font-weight:700}
+:where(:root[data-look=apple]) header h1 small{color:var(--mute);font-weight:500!important;opacity:1!important}
+:where(:root[data-look=apple]) .val{background:color-mix(in srgb,var(--tint) 13%,transparent);color:var(--tint);font-weight:650;font-variant-numeric:tabular-nums}
+:where(:root[data-look=apple]) .menubtn{background:var(--fill);color:var(--tint)}
+
+/* Tab-Leiste unten wie bei iPhone-Apps */
+:where(:root[data-look=apple]) .tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;gap:0;overflow:visible;justify-content:space-around;padding:5px max(6px,env(safe-area-inset-left)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right));background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line)}
+:where(:root[data-look=apple]) .tabs button{flex:1 1 0;max-width:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:50px;padding:0;border-radius:10px;background:none;color:var(--mute);opacity:1;font-size:10.5px;font-weight:500;letter-spacing:0}
+:where(:root[data-look=apple]) .tabs button svg{display:block;width:26px;height:26px;stroke-width:1.7}
+:where(:root[data-look=apple]) .tabs button[aria-selected=true]{background:none;color:var(--tint)}
+:where(:root[data-look=apple]) .tabs button[aria-selected=true] svg{stroke-width:2.2}
+:where(:root[data-look=apple]) .tabs button:active{transform:scale(.94)}
+
+/* Set-Ansicht & Menü: Kopf ebenfalls Milchglas */
+:where(:root[data-look=apple]) .setview .top{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);color:var(--ink);border-bottom:.5px solid var(--line)}
+:where(:root[data-look=apple]) .setview .top button{background:none;color:var(--tint);font-weight:500;padding:0 6px 0 0;min-width:0}
+:where(:root[data-look=apple]) .setview .prog{color:var(--mute);opacity:1}
+:where(:root[data-look=apple]) .setview .bar2{background:var(--fill)}
+:where(:root[data-look=apple]) .setview .bar2 i{background:var(--tint)}
+:where(:root[data-look=apple]) .menu .mh{font-size:13px;font-weight:500;letter-spacing:.02em;margin:26px 0 6px 4px}
+@supports not (background:color-mix(in srgb,red 50%,blue)){:where(:root[data-look=apple]) .val{background:var(--fill)}:where(:root[data-look=apple]) .prices .main{background:var(--card)}}
 </style>
 <div id="modal"></div>
 
@@ -3581,12 +3661,17 @@ function applyTheme(){
   if (theme.acc && theme.acc !== 'pokemon') d.setAttribute('data-acc', theme.acc); else d.removeAttribute('data-acc');
   const dark = theme.mode === 'dark' || (theme.mode === 'auto' && darkMq && darkMq.matches);
   if (dark) d.setAttribute('data-dark', ''); else d.removeAttribute('data-dark');
-  const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', getComputedStyle(d).getPropertyValue('--blue').trim() || '#2a75bb');
+  const look = theme.look === 'classic' ? 'classic' : 'apple';
+  d.setAttribute('data-look', look);
+  if (look === 'classic' && !document.getElementById('fontOutfit')){ const l = document.createElement('link'); l.id = 'fontOutfit'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap'; document.head.appendChild(l); }
+  document.querySelectorAll('#thLook [data-l]').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === look));
+  const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', getComputedStyle(d).getPropertyValue(look === 'apple' ? '--bg' : '--blue').trim() || '#f2f2f7');
   document.querySelectorAll('#thMode [data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === theme.mode));
   document.querySelectorAll('#thAcc [data-a]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === theme.acc));
   try { if (!$('viewPf').hidden) renderPf(); } catch {}
 }
 $('thAcc').innerHTML = THEMES.map(([k, n, c1, c2]) => '<button data-a="' + k + '"><span class="sw" style="background:linear-gradient(135deg,' + c1 + ' 50%,' + c2 + ' 50%)"></span>' + n + '</button>').join('');
+$('thLook').onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; theme.look = b.dataset.l; store.set('pkm-theme', theme); applyTheme(); };
 $('thMode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; theme.mode = b.dataset.m; store.set('pkm-theme', theme); applyTheme(); };
 $('thAcc').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; theme.acc = b.dataset.a; store.set('pkm-theme', theme); applyTheme(); };
 if (darkMq) try { darkMq.addEventListener('change', () => { if (theme.mode === 'auto') applyTheme(); }); } catch {}

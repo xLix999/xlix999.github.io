@@ -33,6 +33,7 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
    Bei neuen Funktionen einen Test in `tests/test_app.py` ergänzen (Muster: `open_app(page, sammlung, localStorage)`, Mocks in `fake_api`).
 3. **Vor dem Hochladen fragen**: Felix gibt jede Veröffentlichung frei (öffentliches Repo).
 4. Oberfläche hell/dunkel-tauglich halten: Farben nur über CSS-Variablen (`--bg --card --line --ink --mute --blue --blue2 --yel`).
+   Zwei Designs (Menü → Darstellung → Design): **Apple** (Standard; Style-Block `#appleLook` ganz am Ende, alle Regeln mit `:where(:root[data-look=apple])` – also ohne zusätzliche Spezifität; Tab-Leiste unten mit Symbolen, Milchglas, Systemschrift; Zusatzvariablen `--fill --fill2 --tint --sh --glass`) und **Klassisch** (`data-look=classic`, alte blaue Kopfzeile, Schrift Outfit). `data-look` wird schon im Kopf-Skript gesetzt.
 5. Ein Skript-Block, alles im selben Gültigkeitsbereich: Funktionen sind nicht global (`window.xyz` gibt es nicht) – beim Testen im Browser beachten.
 
 ## Sicherheit (wichtig)
