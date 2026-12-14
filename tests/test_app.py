@@ -198,14 +198,14 @@ def test_android_installieren(page):
 
 def test_design_umschalten(page):
     open_app(page)
+    assert page.evaluate("document.documentElement.dataset.look") == 'classic'   # Standard beim ersten Öffnen
+    assert page.evaluate("getComputedStyle(document.querySelector('.tabs')).position") != 'fixed'
+    page.click('#menuBtn')
+    page.click('#thLook [data-l="apple"]')
     assert page.evaluate("document.documentElement.dataset.look") == 'apple'
     assert page.evaluate("getComputedStyle(document.querySelector('.tabs')).position") == 'fixed'   # Tab-Leiste unten
-    page.click('#menuBtn')
-    page.click('#thLook [data-l="classic"]')
-    assert page.evaluate("document.documentElement.dataset.look") == 'classic'
-    assert page.evaluate("getComputedStyle(document.querySelector('.tabs')).position") != 'fixed'
     page.reload(); page.wait_for_timeout(400)
-    assert page.evaluate("document.documentElement.dataset.look") == 'classic'   # bleibt gespeichert
+    assert page.evaluate("document.documentElement.dataset.look") == 'apple'   # bleibt gespeichert
     assert page.errors == []
 
 
