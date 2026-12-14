@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.43 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.44 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.43</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.44</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -130,7 +130,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .qi .r{text-align:right;display:flex;align-items:center;gap:8px}
 .qi .rm{min-height:36px;width:36px;padding:0;border-radius:10px}
 </style>
-<div id="iosHint" class="wrap" hidden style="margin-top:12px"><div style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center"><img src="icon-180.png" alt="" style="width:40px;height:40px;border-radius:10px"><div style="flex:1;font-size:14px"><b>xLixDex als App installieren:</b> unten auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen, dann <b>„Zum Home-Bildschirm“</b>.</div><button id="iosHintX" aria-label="Hinweis schließen" style="min-height:36px;padding:0 10px">✕</button></div></div>
+<div id="iosHint" class="wrap" hidden style="margin-top:12px"><div style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center"><img src="icon-180.png" alt="" style="width:40px;height:40px;border-radius:10px"><div id="instTxt" style="flex:1;font-size:14px"><b>xLixDex als App installieren:</b> unten auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen, dann <b>„Zum Home-Bildschirm“</b>.</div><button id="instBtn" class="pri" hidden style="min-height:36px;padding:0 12px">Installieren</button><button id="iosHintX" aria-label="Hinweis schließen" style="min-height:36px;padding:0 10px">✕</button></div></div>
 <main id="viewScan" class="wrap">
   <div class="cam" id="cam">
     <video id="video" playsinline muted></video>
@@ -617,7 +617,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.43</p>
+    <p class="small">xLixDex Version 3.44</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -2404,12 +2404,28 @@ const itemPrice = x => { if (x.own != null) return x.own; const p = x.prices || 
 const CONDS = [['', 'nicht angegeben'], ['MT', 'Mint'], ['NM', 'Near Mint'], ['EX', 'Excellent'], ['GD', 'Good'], ['LP', 'Light Played'], ['PL', 'Played'], ['PO', 'Poor']];
 const itemExtra = x => [x.cond ? x.cond + (x.own == null && condFactor(x) < 1 ? ' (' + Math.round(condFactor(x) * 100) + ' %)' : '') : '', x.grade, x.buy != null ? 'gekauft ' + eur(x.buy) : '', x.own != null ? 'eigener Wert' : ''].filter(Boolean).join(' · ');
 function totals(){ let v = 0, n = 0; col.forEach(x => { n += x.qty; v += (itemPrice(x) || 0) * x.qty; }); return { v, n }; }
-/* App-Installation (iPhone) und Offline-Speicher */
+/* App-Installation (iPhone und Android) und Offline-Speicher */
 try {
   const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (ios && !standalone && !store.get('pkm-ioshint-off', false)) $('iosHint').hidden = false;
+  const android = /android/i.test(navigator.userAgent), hintOff = () => store.get('pkm-ioshint-off', false);
+  if (ios && !standalone && !hintOff()) $('iosHint').hidden = false;
   $('iosHintX').onclick = () => { $('iosHint').hidden = true; store.set('pkm-ioshint-off', true); };
+  /* Android (Chrome, Edge, Samsung Internet): eigener „Installieren“-Knopf; sonst Hinweis aufs Browser-Menü */
+  let instEv = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); instEv = e;
+    if (standalone || hintOff()) return;
+    $('instTxt').innerHTML = '<b>xLixDex als App installieren</b> – dann startet sie wie eine normale App vom Startbildschirm.';
+    $('instBtn').hidden = false; $('iosHint').hidden = false;
+  });
+  $('instBtn').onclick = async () => { if (!instEv) return; instEv.prompt(); try { await instEv.userChoice; } catch {} instEv = null; $('iosHint').hidden = true; };
+  window.addEventListener('appinstalled', () => { $('iosHint').hidden = true; store.set('pkm-ioshint-off', true); });
+  if (android && !standalone && !hintOff()) setTimeout(() => {
+    if (instEv || !$('iosHint').hidden) return;
+    $('instTxt').innerHTML = '<b>xLixDex als App installieren:</b> oben rechts im Browser-Menü <b>⋮</b> auf <b>„App installieren“</b> bzw. <b>„Zum Startbildschirm hinzufügen“</b> tippen.';
+    $('iosHint').hidden = false;
+  }, 3000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 } catch {}
 function slValue(){ try { return sealed.reduce((a, x) => a + (x.price || 0) * x.qty, 0); } catch { return 0; } }

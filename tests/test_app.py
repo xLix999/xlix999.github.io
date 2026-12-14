@@ -179,6 +179,21 @@ def test_set_liste_bis_komplett_mit_cardmarket(page):
     assert page.errors == []
 
 
+def test_android_installieren(page):
+    page.add_init_script("Object.defineProperty(navigator, 'userAgent', {get: () => 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131 Mobile'})")
+    open_app(page)
+    page.wait_for_timeout(3400)
+    assert page.is_visible('#iosHint') and 'Browser-Menü' in page.inner_text('#instTxt')
+    # Chrome meldet, dass die App installierbar ist → eigener Knopf
+    page.evaluate("() => { window.__p = 0; const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__p++; }; e.userChoice = Promise.resolve({outcome: 'accepted'}); window.dispatchEvent(e); }")
+    page.wait_for_timeout(200)
+    assert page.is_visible('#instBtn')
+    page.click('#instBtn')
+    page.wait_for_timeout(300)
+    assert page.evaluate('window.__p') == 1 and not page.is_visible('#iosHint')
+    assert page.errors == []
+
+
 def test_checkliste_mindestqualitaet(page):
     col = [item("a", "xy2-13", "13", 41.5, cond="LP"), item("b", "xy1-1", "1", 3.0)]
     open_app(page, col)
