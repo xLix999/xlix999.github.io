@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.32 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.33 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.32</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.33</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -319,7 +319,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.32</p>
+  <p class="small">xLixDex Version 3.33</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -338,6 +338,10 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .gstat{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px}
 .gctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
 .gctl .seg{grid-column:1/-1}
+#gSelBtn[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.gview .cand.sel{outline:3px solid var(--blue);outline-offset:-1px}
+.gview .cand .selck{position:absolute;top:10px;right:10px;background:var(--blue);color:#fff;font-weight:800;border-radius:999px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.gview.selmode .cand .cnt{display:none}
 .gctl .toggle{font-size:14px;min-height:40px;padding:0 8px}
 .gctl .toggle[hidden]{display:none}
 .gview .cand .low{display:block;font-size:12px;color:var(--red);font-weight:600}
@@ -431,7 +435,9 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <select id="gCond" aria-label="Mindestqualität"><option value="">Qualität: egal</option><option value="MT">ab Mint</option><option value="NM">ab Near Mint</option><option value="EX">ab Excellent</option><option value="GD">ab Good</option><option value="LP">ab Light Played</option><option value="PL">ab Played</option><option value="G">nur gegradete</option></select>
     <label class="toggle" id="gUnkL"><input type="checkbox" id="gUnk"> ohne Zustand zählt</label>
     <input id="gFilter" placeholder="In der Liste suchen" autocomplete="off" style="grid-column:1/-1">
-    <button id="gCmList" style="grid-column:1/-1">Fehlliste für Cardmarket (Händler mit den meisten Karten)</button>
+    <button id="gSelBtn" aria-pressed="false">Karten auswählen</button>
+    <button id="gCmList">Fehlliste für Cardmarket</button>
+    <p class="small" id="gSelBar" hidden style="grid-column:1/-1;margin:0">Tippe die Karten an, die auf die Cardmarket-Liste sollen. <button id="gSelMiss" type="button" style="min-height:32px;padding:0 10px;font-size:14px">Alle fehlenden</button> <button id="gSelClr" type="button" style="min-height:32px;padding:0 10px;font-size:14px">Auswahl leeren</button></p>
   </div>
   <p id="gMsg" aria-live="polite"></p>
   <div class="grid gview" id="gGrid"></div>
@@ -3184,9 +3190,10 @@ async function goalCondFetch(rows){
   renderGoal(true);
 }
 /* Fehlliste als Text für Cardmarket-Wants („Deck-Liste hinzufügen“): Anzahl, englischer Name, Fähigkeiten/Attacken, (Set) */
-let gMissRows = [];
+let gMissRows = [], gSelMode = false, gSel = new Set(store.get('pkm-gsel', []));
+const gSelSave = () => store.set('pkm-gsel', [...gSel]);
 async function goalCmExport(){
-  const list = gMissRows.slice();
+  const list = gSel.size ? (gCards || []).filter(c => gSel.has(c.id)) : gMissRows.slice();
   if (!list.length){ $('gMsg').textContent = 'Es fehlt keine Karte – nichts zu exportieren.'; return; }
   $('gCmList').disabled = true;
   try {
@@ -3239,14 +3246,18 @@ function renderGoal(noFetch){
   const f = norm($('gFilter').value), sort = $('gSort').value;
   let rows = (gShow === 'miss' ? miss : gShow === 'have' ? have : gCards.slice()).filter(c => !f || norm(c.name + ' ' + c.setName + ' ' + c.localId).includes(f));
   gMissRows = miss.filter(c => !f || norm(c.name + ' ' + c.setName + ' ' + c.localId).includes(f));
-  $('gCmList').textContent = 'Fehlliste für Cardmarket (' + gMissRows.length + ' Karten)';
+  const selN = gCards.filter(c => gSel.has(c.id)).length;
+  $('gCmList').textContent = selN ? 'Auswahl für Cardmarket (' + selN + ')' : 'Fehlliste für Cardmarket (' + gMissRows.length + ')';
+  $('gSelBtn').textContent = gSelMode ? 'Fertig ✓' : 'Karten auswählen'; $('gSelBtn').setAttribute('aria-pressed', gSelMode);
+  $('gSelBar').hidden = !gSelMode; $('gGrid').classList.toggle('selmode', gSelMode);
   const P = (c, dir) => c.price == null ? Infinity : dir * gPrice(c);
   const byNum = (a, b) => a.setIdx - b.setIdx || String(a.localId).localeCompare(String(b.localId), 'de', { numeric: true });
   rows.sort(sort === 'pa' ? (a, b) => P(a, 1) - P(b, 1) || byNum(a, b) : sort === 'pd' ? (a, b) => P(a, -1) - P(b, -1) || byNum(a, b) : sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') || byNum(a, b) : byNum);
   $('gGrid').innerHTML = rows.length ? rows.slice(0, gLimit).map(c => {
     const q = owned(c);
-    return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
-      (c.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(c.img, 'low')) + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name, c.id) +
+    const sl = gSel.has(c.id);
+    return '<button class="cand' + (q ? ' own' : '') + (sl ? ' sel' : '') + '" data-id="' + esc(c.id) + '" aria-pressed="' + (gSelMode ? sl : 'false') + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
+      (c.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(c.img, 'low')) + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + (sl ? '<span class="selck">✓</span>' : '') + cmBtn(c.name, c.id) +
       '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(gPrice(c)) + (gQ() ? ' <small>' + esc(gQ()) + (ratioKnown(gTpid(c), gQ()) ? '' : ' ≈') + '</small>' : '') + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
@@ -3268,11 +3279,15 @@ $('gSort').onchange = () => { store.set('pkm-gsort', $('gSort').value); renderGo
 $('gSort').value = store.get('pkm-gsort', 'pa');
 $('gFilter').oninput = () => renderGoal();
 $('gCmList').onclick = goalCmExport;
+$('gSelBtn').onclick = () => { gSelMode = !gSelMode; $('gMsg').textContent = gSelMode ? '' : (gSel.size ? gSel.size + ' Karten ausgewählt – „Auswahl für Cardmarket“ erstellt die Liste.' : ''); renderGoal(true); };
+$('gSelMiss').onclick = () => { gMissRows.forEach(c => gSel.add(c.id)); gSelSave(); renderGoal(true); };
+$('gSelClr').onclick = () => { gSel.clear(); gSelSave(); renderGoal(true); };
 $('gCond').onchange = () => { goal.minCond = $('gCond').value; if (!goal.minCond) delete goal.minCond; goalSave(); goalSummary(); renderGoal(); };
 $('gUnk').onchange = () => { goal.condUnk = $('gUnk').checked; goalSave(); renderGoal(); };
 $('gMore').onclick = () => { gLimit += 240; renderGoal(); };
 $('gGrid').addEventListener('click', async e => {
   if (cmClick(e)) return;
+  if (gSelMode){ const t = e.target.closest('.cand'); if (!t) return; const id = t.dataset.id; if (gSel.has(id)) gSel.delete(id); else gSel.add(id); gSelSave(); renderGoal(true); return; }
   const b = e.target.closest('.cand'); if (!b || b.classList.contains('busy')) return;
   b.classList.add('busy');
   try {

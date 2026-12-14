@@ -267,3 +267,22 @@ def test_fehlliste_fuer_cardmarket(page):
     assert '1 Zoroark BREAK (Flashfire)' in txt
     assert '2 Charizard EX Tackle Big Hit (Flashfire)' in txt   # 12 und 100 (gleicher Text) in einer Zeile
     assert page.errors == []
+
+
+def test_fehlliste_nur_ausgewaehlte_karten(page):
+    open_app(page, [item("b", "xy1-1", "1", 3.0)])
+    page.click('#tabGoal')
+    page.wait_for_timeout(600)
+    page.click('#gLoad')
+    page.wait_for_timeout(3000)
+    page.click('#gSelBtn')
+    page.click('#gGrid .cand[data-id="xy2-14"]')
+    page.click('#gGrid .cand[data-id="xy1-4"]')
+    assert 'Auswahl für Cardmarket (2)' in page.inner_text('#gCmList')
+    assert page.evaluate("JSON.parse(localStorage.getItem('pkm-collection-v1')).length") == 1   # Antippen fügt im Auswahl-Modus nichts hinzu
+    page.click('#gSelBtn')
+    page.click('#gCmList')
+    page.wait_for_selector('#cmTxt', timeout=8000)
+    txt = page.input_value('#cmTxt')
+    assert txt.splitlines() == ['1 Blastoise EX Tackle Big Hit (XY)', '1 Zoroark BREAK (Flashfire)'] or sorted(txt.splitlines()) == sorted(['1 Blastoise EX Tackle Big Hit (XY)', '1 Zoroark BREAK (Flashfire)'])
+    assert page.errors == []
