@@ -1,0 +1,172 @@
+"""Automatische Tests für xLixDex (laufen bei jeder Änderung auf GitHub).
+
+Die App wird in einem echten Browser (Chromium) geöffnet. Alle Internet-Abfragen werden
+durch Testdaten ersetzt – die Tests brauchen keine Schlüssel und kein Konto.
+Lokal starten:  pip install pytest playwright && playwright install chromium && pytest tests
+"""
+import json, re, threading, functools, http.server, socketserver, os
+import pytest
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 8765
+VERSION = re.search(r'Version (\d+\.\d+)', open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()).group(1)
+
+# ---------- Testdaten ----------
+SETS = {"xy1": ("XY", [("1", "Venusaur EX"), ("2", "M Venusaur EX"), ("3", "Pikachu"), ("4", "Blastoise EX")]),
+        "xy2": ("Flashfire", [("12", "Charizard EX"), ("13", "M Charizard EX"), ("14", "Zoroark BREAK"), ("15", "Fennekin"), ("100", "Charizard EX")])}
+PRICE = {"xy1-1": 3.2, "xy1-2": 12.5, "xy1-4": 4.0, "xy2-12": 9.9, "xy2-14": 1.1, "xy2-100": 9.9}
+TCP = {"v": "test", "src": "test", "ja": {},
+       "en": {"xy1|1": [4, None, 501], "xy1|2": [14, None, 502], "xy1|4": [5, None, 504], "xy2|12": [30, None, 512],
+              "xy2|13": [70, None, 513], "xy2|14": [1.2, None, 514], "xy2|15": [0.2, None, 515], "xy2|100": [330, None, 600]}}
+
+
+def card(sid, lid, name):
+    cid = f"{sid}-{lid}"
+    pricing = {"cardmarket": {"trend": PRICE[cid], "idProduct": (281494 if lid in ("12", "100") else int(lid) + 1000)}} if cid in PRICE else {"cardmarket": None}
+    return {"id": cid, "localId": lid, "name": name, "image": "", "set": {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109}}, "pricing": pricing}
+
+
+def fake_api(route):
+    u = route.request.url
+    h = {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"}
+    body = None
+    if 'tcgplayer-preise.json' in u: body = TCP
+    elif u.endswith('/en/series'): body = [{"id": "xy", "name": "XY"}]
+    elif u.endswith('/en/series/xy'): body = {"sets": [{"id": "xy1", "name": "XY"}, {"id": "xy2", "name": "Flashfire"}]}
+    elif u.endswith('/en/sets'): body = [{"id": "xy1", "name": "XY", "cardCount": {"official": 146, "total": 146}}, {"id": "xy2", "name": "Flashfire", "cardCount": {"official": 106, "total": 109}}]
+    elif re.search(r'/(en|de)/sets/(xy1|xy2)$', u):
+        sid = u.rsplit('/', 1)[1]
+        body = {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109},
+                "cards": [{"id": f"{sid}-{l}", "localId": l, "name": n, "image": ""} for l, n in SETS[sid][1]]}
+    elif '/cards/' in u:
+        cid = u.rsplit('/', 1)[1]
+        if '-' in cid:
+            sid, lid = cid.rsplit('-', 1)
+            n = dict(SETS.get(sid, ("", []))[1]).get(lid)
+            if n: body = card(sid, lid, n)
+    elif 'workers.dev' in u:
+        if u.endswith('/status'): body = {"ok": True, "ppt": True, "pw": False}
+        elif '/ppt' in u: body = {"data": {"priceHistory": {"conditions": {"Near Mint": {"latestPrice": 100}, "Lightly Played": {"latestPrice": 70}, "Moderately Played": {"latestPrice": 40}}}}}
+    if body is None:
+        return route.fulfill(status=404, body='{}', headers=h)
+    route.fulfill(status=200, body=json.dumps(body), headers=h)
+
+
+def item(uid, cid, num, price, **extra):
+    sid = cid.rsplit('-', 1)[0]
+    d = {"uid": uid, "id": cid, "lang": "de", "name": cid, "en": cid, "set": SETS[sid][0], "setId": sid, "num": num, "total": "",
+         "img": "", "variant": "normal", "qty": 1, "prices": {"trend": price}, "added": 1, "updated": 1}
+    d.update(extra)
+    return d
+
+
+# ---------- Aufbau ----------
+@pytest.fixture(scope="session")
+def server():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    handler = functools.partial(Quiet, directory=ROOT)
+    socketserver.TCPServer.allow_reuse_address = True
+    httpd = socketserver.TCPServer(("127.0.0.1", PORT), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://localhost:{PORT}/index.html"
+    httpd.shutdown()
+
+
+@pytest.fixture()
+def page(server):
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page(viewport={'width': 390, 'height': 844})
+        pg.errors = []
+        pg.on('pageerror', lambda e: pg.errors.append(str(e)))
+        pg.route('**/*', lambda r: r.continue_() if r.request.url.startswith(f'http://localhost:{PORT}') and 'tcgplayer-preise' not in r.request.url
+                 else (fake_api(r) if any(k in r.request.url for k in ('api.tcgdex', 'tcgplayer-preise', 'workers.dev')) else r.abort()))
+        pg.url0 = server
+        yield pg
+        b.close()
+
+
+def open_app(pg, col=None, extra=None):
+    pg.goto(pg.url0)
+    pg.evaluate("([c, e]) => { localStorage.clear(); if (c) localStorage.setItem('pkm-collection-v1', JSON.stringify(c)); for (const [k, v] of Object.entries(e || {})) localStorage.setItem(k, JSON.stringify(v)); }", [col, extra])
+    pg.reload()
+    pg.wait_for_timeout(500)
+
+
+# ---------- Tests ----------
+def test_startet_ohne_fehler(page):
+    open_app(page)
+    assert f'v{VERSION}' in page.inner_text('h1')
+    tabs = page.inner_text('.tabs')
+    for t in ('Scan', 'Sammlung', 'Sets', 'Checkliste', 'Portfolio'):
+        assert t in tabs
+    assert page.errors == []
+
+
+def test_gesamtwert_mit_zustand_und_eigenem_wert(page):
+    col = [item("a", "xy2-13", "13", 100.0, cond="EX"), item("b", "xy1-1", "1", 10.0, own=25.0), item("c", "xy1-4", "4", 4.0, qty=2)]
+    open_app(page, col)
+    page.click('#tabCol')
+    page.wait_for_timeout(300)
+    # EX ohne Weiterleitung = fester Abschlag 85 % → 85 + 25 + 8 = 118
+    assert '118,00' in page.inner_text('#hdrVal')
+    assert 'EX (85 %)' in page.inner_text('#list')
+    assert page.errors == []
+
+
+def test_umschalter_karten_sealed(page):
+    open_app(page)
+    page.click('#tabCol')
+    page.click('#viewCol .colsw [data-cs="sealed"]')
+    assert page.is_visible('#viewSealed') and not page.is_visible('#viewCol')
+    page.click('#tabScan')
+    page.click('#tabCol')
+    assert page.is_visible('#viewSealed')
+    assert page.errors == []
+
+
+def test_set_ansicht_preise_und_summe(page):
+    open_app(page, [item("a", "xy2-13", "13", 41.5)])
+    page.click('#tabSets')
+    page.wait_for_timeout(1500)
+    page.uncheck('#sMine')
+    page.click('.srow[data-s="xy2"]')
+    page.wait_for_timeout(1500)
+    assert 'Fehlen' in page.inner_text('#svSum')
+    page.check('#svMissing')
+    page.select_option('#svSort', 'dear')
+    page.wait_for_timeout(300)
+    first = page.locator('#svGrid .cand').first.inner_text()
+    assert '#100' in first   # teuerste fehlende Karte zuerst
+    assert page.errors == []
+
+
+def test_checkliste_mindestqualitaet(page):
+    col = [item("a", "xy2-13", "13", 41.5, cond="LP"), item("b", "xy1-1", "1", 3.0)]
+    open_app(page, col)
+    page.click('#tabGoal')
+    page.wait_for_timeout(600)
+    page.click('#gLoad')
+    page.wait_for_timeout(3000)
+    have_alle = page.inner_text('#gHave')
+    page.select_option('#gCond', 'NM')
+    page.wait_for_timeout(300)
+    assert page.inner_text('#gHave') != have_alle          # LP-Karte zählt bei „ab NM“ nicht mehr
+    assert 'hast du nur in LP' in page.inner_text('#gGrid')
+    page.select_option('#gCond', 'LP')
+    page.wait_for_timeout(300)
+    assert ' LP' in page.inner_text('#gGrid')               # Preise zeigen den Zustand an
+    assert page.errors == []
+
+
+def test_portfolio_chart_tageszacken(page):
+    days = {f"2026-12-{d:02d}": 1000 + (d * 37 % 11) * 25 for d in range(1, 12)}
+    open_app(page, [item("a", "xy1-1", "1", 1300.0)], {"pkm-history": days})
+    page.click('#tabPf')
+    page.wait_for_timeout(600)
+    svg = page.inner_html('#pfChart')
+    assert ' L' in svg and ' C' not in svg                 # gerade Linien statt Kurve
+    assert svg.count('r="2.5"') >= 10                       # ein Punkt pro Tag
+    assert page.errors == []

@@ -1,0 +1,21 @@
+name: Tageswert speichern
+on:
+  schedule:
+    - cron: '41 21 * * *'   # 22:41 Uhr Winterzeit / 23:41 Uhr Sommerzeit
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tageswert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install google-auth requests
+      - name: Tageswert berechnen
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: python tageswert.py

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.24 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.25 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.24</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.25</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -317,7 +317,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.24</p>
+  <p class="small">xLixDex Version 3.25</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -1653,6 +1653,12 @@ async function cfFetch(path){
   if (!r.ok){ const e = new Error((j && (j.error || j.message)) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
   return j;
 }
+/* Zustandsfaktor an der Karte speichern – die nächtliche Automatik rechnet damit den Tageswert */
+function syncCf(){
+  let ch = false;
+  col.forEach(x => { const f = Math.round(condFactor(x) * 1000) / 1000; if (f < 1){ if (x.cf !== f){ x.cf = f; ch = true; } } else if (x.cf != null){ delete x.cf; ch = true; } });
+  if (ch) save();
+}
 let condBusy = false;
 async function condPass(){
   if (condBusy) return; condBusy = true;
@@ -1679,7 +1685,7 @@ async function condPass(){
       await new Promise(r => setTimeout(r, 1200));
     }
     if (need.length){ renderCol(); try { recordHist(); } catch {} }
-  } catch {} finally { condBusy = false; }
+  } catch {} finally { condBusy = false; try { syncCf(); } catch {} }
 }
 $('cfSave').onclick = async () => {
   let u = $('cfUrl').value.trim();
