@@ -55,9 +55,11 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
   `users/{uid}/cards/*` und `users/{uid}/settings/{ai, pokewallet, history, goal, prices, sealed, cfw}`.
   Regeln: jeder Nutzer nur seine eigenen Daten. Gratis-Tarif (Spark).
 - **Cloudflare-Weiterleitung** (Worker „xlixdex“ in Felix' Cloudflare-Konto; Adresse steht in der App unter Menü → Preise & Quellen, bewusst nicht hier im öffentlichen Repo):
-  `/status`, `/ppt?tcgPlayerId=…`, `/pw/<pfad>`. Secrets dort: `PPT_KEY`, `PW_KEY`. Nur Origin `https://xlix999.github.io` (und `http://localhost:8765` für Tests) erlaubt.
+  `/status`, `/ppt?tcgPlayerId=…`, `/pw/<pfad>`, `POST /gemini?model=…` (leitet an Googles `generateContent` weiter). Secrets dort: `PPT_KEY`, `PW_KEY`, `GEMINI_KEY`. Nur Origin `https://xlix999.github.io` (und `http://localhost:8765` für Tests) erlaubt.
 - **GitHub-Secret** `FIREBASE_SA` (Firebase-Dienstkonto mit Rolle „Cloud Datastore-Nutzer“) für `tageswert.py`.
-- **KI-Erkennung**: Claude-API direkt aus dem Browser, Schlüssel nur auf dem Gerät (`pkm-ai`, nicht im Konto). Haiku zuerst, Sonnet nur wenn Haiku nichts findet. Binder-Seite: ein Aufruf für bis zu 9 Karten (`AI_MULTI_PROMPT`).
+- **KI-Erkennung**: Standard ist **Gemini** (`gemini-3.8-flash`, Gratis-Stufe aus Google AI Studio) über die Weiterleitung `/gemini` – für Scan, Binder-Seite und Namensübersetzung (`aiOrder`/`aiAsk`/`gemini`).
+  Bei Überlastung (503) bis zu 3 Wiederholungen; bei 429/5xx springt Claude Haiku ein, falls ein Claude-Schlüssel auf dem Gerät gespeichert ist (`pkm-ai`, nicht im Konto) und nicht „Nur Gemini“ gewählt ist.
+  Modi in Menü → KI: `gauto` (erst Gemini), `gemini`, `auto` (Claude Haiku→Sonnet), `haiku`, `sonnet`. Binder-Seite: ein Aufruf für bis zu 9 Karten (`AI_MULTI_PROMPT`).
 - **Cardmarket**: offizielle Schnittstelle nimmt keine neuen Nutzer an, Seiten blocken Automatik → nur Links und Text-Fehllisten.
   Wants-Liste „Deck-Liste hinzufügen“ versteht `1 <englischer Name> <Fähigkeiten/Attacken> (<Set>)`, max. 150 Einträge pro Liste.
 
@@ -71,7 +73,5 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
 
 ## Offene Wünsche von Felix
 
-- **Gemini statt Claude** für alles, was Geld kostet (Scannen, Binder-Seite, Namensübersetzung): Google AI Studio Gratis-Schlüssel,
-  am besten als Secret in die Cloudflare-Weiterleitung (neuer Endpunkt), in der App Anbieter-Wahl „Automatisch (erst Gemini) / nur Gemini / nur Claude“.
 - Weitere Ideen: Statistiken, Wunschliste mit Preisalarm, Tauschliste/Teilen-Link, Grading-Rechner, Pack-Opening-Tracker,
   japanische XY/BW-Sets aus dem TCGplayer-Katalog füllen.
