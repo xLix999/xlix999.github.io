@@ -54,6 +54,10 @@ def fake_api(route):
         if n: body = card(sid, lid, n)
     elif 'cards?name=' in u and '/en/' in u: body = [{"id": "xy1-4", "localId": "4", "name": "Blastoise EX"}]
     elif 'cards?dexId=eq:9' in u and '/ja/' in u: body = [{"id": "SV2a-009", "localId": "009", "name": "カメックスex"}, {"id": "S12a-030", "localId": "030", "name": "カメックス"}]
+    elif 'zh-tw/cards?name=' in u: body = [{"id": "SV2a-009", "localId": "009", "name": "水箭龜ex"}]
+    elif u.endswith('/zh-tw/sets'): body = [{"id": "SV2a", "name": "寶可夢卡牌151", "cardCount": {"official": 165, "total": 210}}]
+    elif u.endswith('/zh-tw/series'): body = [{"id": "SV", "name": "朱&紫"}]
+    elif u.endswith('/zh-tw/series/SV'): body = {"sets": [{"id": "SV2a"}]}
     elif 'cards?dexId=eq:9' in u: body = []
     elif '/ja/cards/SV2a-009' in u: body = {"id": "SV2a-009", "localId": "009", "name": "カメックスex", "image": "", "set": {"id": "SV2a", "name": "ポケモンカード151", "cardCount": {"official": 165, "total": 210}}}
     elif '/cards/' in u:
@@ -340,7 +344,9 @@ def test_asiatische_fotos_und_cardmarket_link(page):
 
 
 def test_checkliste_mit_asiatischen_karten(page):
-    open_app(page, [item("b", "xy1-1", "1", 3.0)], {"pkm-goal": {"series": ["xy", "sv"], "types": ["EX", "ex"], "off": [], "name": "Blastoise"}})
+    page.route('https://api.anthropic.com/**', lambda r: r.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"},
+               body=json.dumps({"content": [{"type": "text", "text": '{"zh-tw":"水箭龜","zh-cn":"水箭龟","th":"คาเม็กซ์"}'}], "usage": {"input_tokens": 1, "output_tokens": 1}})))
+    open_app(page, [item("b", "xy1-1", "1", 3.0)], {"pkm-ai": {"key": "sk-ant-test", "model": "haiku"}, "pkm-goal": {"series": ["xy", "sv"], "types": ["EX", "ex"], "off": [], "name": "Blastoise"}})
     page.click('#tabGoal')
     page.wait_for_timeout(600)
     assert page.is_checked('#gAsia')
@@ -349,6 +355,7 @@ def test_checkliste_mit_asiatischen_karten(page):
     grid = page.inner_text('#gGrid')
     assert 'Blastoise EX' in grid
     assert 'カメックスex' in grid and 'JP' in grid          # japanische ex-Karte (SV-Ära) mit Sprach-Kennzeichen
+    assert '水箭龜ex' in grid                                   # chinesische Karte über den übersetzten Namen
     assert 'カメックス\n' not in grid                        # normale Karte ohne ex fällt raus
     page.click('#gGrid .cand[data-id="SV2a-009"]')
     page.wait_for_timeout(1500)

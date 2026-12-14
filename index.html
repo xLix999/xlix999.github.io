@@ -3217,6 +3217,17 @@ const ERA_ASIA = { base: ['PMCG'], neo: ['neo'], ecard: ['e'], ex: ['ADV', 'PCG'
 /* Asiatische Namen haben Zusätze ohne Leerzeichen („ゼルネアスEX“, „MリザードンEX“) – für die Typ-Filter angleichen */
 const asiaTypeName = n => String(n || '').replace(/^M(?=[^\sA-Za-z])/, 'M ').replace(/\s*(EX|ex|GX|BREAK|VMAX|VSTAR|V|LV\.X)$/, ' $1');
 const goalTypeOk = name => goal.types.some(t => { const g = GOAL_TYPES.find(x => x[0] === t); return g && g[2].test(name); });
+/* Pokémon-Namen auf Chinesisch/Thai: die Datenbank kennt dort keine Pokédex-Nummern – Übersetzung über Claude (Haiku, Bruchteil eines Cents), gespeichert */
+async function asiaNames(nameEn){
+  const cache = store.get('pkm-asianames', {}), k = norm(nameEn);
+  if (cache[k]) return cache[k];
+  if (!aiOn() || !nameEn) return null;
+  try {
+    const txt = await claude(AI_MODELS.haiku, 'Official Pokémon TCG card name of the Pokémon "' + nameEn + '" in Traditional Chinese (Taiwan/Hong Kong cards), Simplified Chinese (mainland China cards) and Thai. Reply ONLY with JSON: {"zh-tw":"…","zh-cn":"…","th":"…"}', 120);
+    const m = txt.match(/\{[\s\S]*\}/); if (!m) return null;
+    const j = JSON.parse(m[0]); cache[k] = j; store.set('pkm-asianames', cache); return j;
+  } catch { return null; }
+}
 async function goalAsia(list){
   if (goal.asia === false || !goal.name) return 0;
   let en = []; try { en = ((await api('cards?name=' + encodeURIComponent(goal.name), 'en')) || []).filter(realCard); } catch {}
@@ -3228,8 +3239,22 @@ async function goalAsia(list){
   const eras = new Set(gSer().flatMap(id => ERA_ASIA[id] || []));
   const [tcp, fx] = await Promise.all([loadTcp(), getUsdEur()]);
   const out = [];
-  await Promise.all(GOAL_ASIA.map(async lg => {
+  /* Japanisch über die Pokédex-Nummer; für Chinesisch, Thai, Indonesisch funktioniert dieser Filter in der Datenbank nicht –
+     dort den Namen in der jeweiligen Sprache über eine Karte mit gleicher Nummer wie die japanische herausfinden und danach suchen */
+  let jaCards = []; try { jaCards = ((await api('cards?dexId=eq:' + dex[0], 'ja')) || []).filter(realCard); } catch {}
+  const byLang = async lg => {
+    if (lg === 'ja') return jaCards;
     let cards = []; try { cards = ((await api('cards?dexId=eq:' + dex[0], lg)) || []).filter(realCard); } catch {}
+    if (cards.length) return cards;
+    let nm = lg === 'id' ? goal.name : null;
+    for (const j of jaCards.slice(0, 12)){ if (nm) break; try { const c = await api('cards/' + encodeURIComponent(j.id), lg); if (c && c.name && (c.dexId || []).includes(dex[0])) nm = c.name.replace(/\s*(ex|EX|GX|V|VMAX|VSTAR|BREAK)$/, ''); } catch {} }
+    if (!nm){ const tr = await asiaNames(probe.name.replace(/^(M|Mega|Radiant|Shining|Dark|Light)\s+/i, '').replace(/[\s-]*(ex|EX|GX|V|VMAX|VSTAR|BREAK|LV\.X|★|δ)$/, '')); nm = tr && tr[lg]; }
+    if (!nm) return [];
+    try { cards = ((await api('cards?name=' + encodeURIComponent(nm), lg)) || []).filter(realCard); } catch {}
+    return cards;
+  };
+  await Promise.all(GOAL_ASIA.map(async lg => {
+    const cards = await byLang(lg);
     if (!cards.length) return;
     let idx = []; try { idx = await setsFor(lg); } catch {}
     const setInfo = new Map(idx.map(x => [x.id, x]));
