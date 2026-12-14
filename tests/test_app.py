@@ -177,21 +177,28 @@ def test_portfolio_chart_tageszacken(page):
     assert page.errors == []
 
 
-def test_cardmarket_knopf_in_checkliste(page):
-    open_app(page, [item("b", "xy1-1", "1", 3.0)])
+def test_cardmarket_knopf_oeffnet_genau_diese_karte(page):
+    pw = {"results": [
+        {"card_info": {"name": "Venusaur EX", "set_name": "XY - XY", "card_number": "1/146"}, "cardmarket": {"product_url": "https://www.cardmarket.com/en/Pokemon/Products/Singles/XY/Venusaur-EX-V2-XY1", "prices": [{"variant_type": "normal", "trend": 33.0}]}},
+        {"card_info": {"name": "Venusaur EX", "set_name": "XY - XY", "card_number": "1/146"}, "cardmarket": {"product_url": "https://www.cardmarket.com/en/Pokemon/Products/Singles/XY/Venusaur-EX-V1-XY1", "prices": [{"variant_type": "normal", "trend": 3.1}]}},
+        {"card_info": {"name": "Venusaur EX", "set_name": "XY - Flashfire", "card_number": "1/106"}, "cardmarket": {"product_url": "https://www.cardmarket.com/en/Pokemon/Products/Singles/Flashfire/Venusaur-EX-FLF1", "prices": [{"variant_type": "normal", "trend": 9.0}]}}]}
+    h = {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"}
+    page.route('https://x.t.workers.dev/**', lambda r: r.fulfill(status=200, headers=h, body=json.dumps(
+        {"ok": True, "ppt": True, "pw": True} if r.request.url.endswith('/status') else pw if '/pw/search' in r.request.url else {})))
+    page.context.route('https://www.cardmarket.com/**', lambda r: r.fulfill(status=200, body='<html>Cardmarket</html>', headers={"Content-Type": "text/html"}))
+    open_app(page, [item("b", "xy1-4", "4", 3.0)], {"pkm-cfw": {"url": "https://x.t.workers.dev"}})
     page.click('#tabGoal')
     page.wait_for_timeout(600)
     page.click('#gLoad')
     page.wait_for_timeout(3000)
-    btn = page.locator('#gGrid [data-cm]').first
-    url = btn.get_attribute('data-cm')
-    assert url.startswith('https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=')
-    n = len(page.context.pages)
+    btn = page.locator('#gGrid .cand[data-id="xy1-1"] [data-cm]')
     with page.context.expect_page() as neu:
         btn.click()
-    neu.value.close()
-    assert len(page.context.pages) == n                       # Klick öffnet nur Cardmarket …
-    assert page.inner_text('#gHave').startswith('1 von')       # … und fügt keine Karte hinzu
+    p2 = neu.value
+    p2.wait_for_url(re.compile('cardmarket'), timeout=8000)
+    assert p2.url == 'https://www.cardmarket.com/de/Pokemon/Products/Singles/XY/Venusaur-EX-V1-XY1'   # genau die Karte, passende Version
+    p2.close()
+    assert page.inner_text('#gHave').startswith('1 von')       # Klick fügt keine Karte hinzu
     assert page.errors == []
 
 

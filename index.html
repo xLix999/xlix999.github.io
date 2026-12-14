@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.29 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.30 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.29</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.30</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -319,7 +319,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.29</p>
+  <p class="small">xLixDex Version 3.30</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -545,6 +545,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .setview .ctl2 select{min-height:40px}
 .setview #svSum{font-weight:700;color:var(--blue2);font-size:14px}
 .setview .cand .pr{display:block;font-weight:700;color:var(--ink);font-size:14px}
+.cand .cmb.busy{opacity:.5}
 .cand .cmb{position:absolute;top:10px;left:10px;background:rgba(255,255,255,.92);border-radius:999px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--blue2);box-shadow:0 1px 2px rgba(0,0,0,.18);cursor:pointer}
 .setview .cand .pr.us{color:var(--mute);font-weight:600}
 .setview .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
@@ -2380,9 +2381,54 @@ async function svPrices(s){
 }
 /* Cardmarket-Suche nach der Karte (öffnet die Website bzw. App) */
 const cmUrl = name => 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(String(name || '').replace(/[-–]?\s*(EX|GX|V|VMAX|VSTAR|ex)$/, ' $1').trim());
-const cmBtn = name => '<span class="cmb" role="link" tabindex="0" data-cm="' + esc(cmUrl(name)) + '" aria-label="' + esc(name + ' bei Cardmarket suchen') + '"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.4a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg></span>';
+const cmBtn = (name, id) => '<span class="cmb" role="link" tabindex="0" data-id="' + esc(id || '') + '" data-cm="' + esc(cmUrl(name)) + '" aria-label="' + esc(name + ' bei Cardmarket suchen') + '"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.4a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg></span>';
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-cm]')) cmClick(e); }, true);
-function cmClick(e){ const l = e.target.closest('[data-cm]'); if (!l) return false; e.preventDefault(); e.stopPropagation(); window.open(l.dataset.cm, '_blank', 'noopener'); return true; }
+/* Genaue Cardmarket-Produktseite: PokéWallet kennt den Link (…/Singles/Phantom-Forces/Aegislash-EX-V1-PHF65).
+   Gibt es mehrere Versionen mit gleicher Nummer, entscheidet der Preis, welcher Cardmarket-Eintrag zur Karte gehört. */
+let cmUrls = store.get('pkm-cmurl', {});
+async function cmExact(id){
+  if (!id) return null;
+  if (cmUrls[id]) return cmUrls[id];
+  if (!pwOn()) return null;
+  const en = await cardEn(id); if (!en || !en.name) return null;
+  const num = parseInt(String(en.localId || '').replace(/\D/g, ''), 10);
+  const d = await pwFetch('/search?q=' + encodeURIComponent(en.name + (num ? ' ' + num : '')) + '&limit=20');
+  const nOf = r => parseInt(String((r.card_info && r.card_info.card_number) || '').split('/')[0].replace(/\D/g, ''), 10);
+  let rs = (d.results || []).filter(r => r.cardmarket && r.cardmarket.product_url && (!num || nOf(r) === num));
+  /* gleiche Nummer inkl. Buchstabe (65 ≠ 65a) */
+  const lid = String(en.localId || '').replace(/^0+(?=\w)/, '').toLowerCase();
+  const exact = rs.filter(r => String((r.card_info && r.card_info.card_number) || '').split('/')[0].replace(/^0+(?=\w)/, '').toLowerCase() === lid);
+  if (exact.length) rs = exact;
+  const setN = en.set && en.set.name;
+  if (setN && rs.length > 1){ const s2 = rs.filter(r => { const sn = String((r.card_info && r.card_info.set_name) || '').replace(/^.*? - /, ''); return !sn || nameScore(setN, sn) >= 0.7; }); if (s2.length) rs = s2; }
+  if (rs.length > 1){ const s3 = rs.filter(r => nameScore(en.name, String((r.card_info && r.card_info.name) || '')) >= 0.8); if (s3.length) rs = s3; }
+  if (!rs.length) return null;
+  const t = en.pricing && en.pricing.cardmarket && en.pricing.cardmarket.trend;
+  if (rs.length > 1 && t){
+    const dist = r => { const v = ((r.cardmarket && r.cardmarket.prices) || []).map(q => q.trend).filter(x => x > 0); return v.length ? Math.min(...v.map(x => Math.abs(x - t) / t)) : 9; };
+    rs.sort((a, b) => dist(a) - dist(b));
+  }
+  const u = String(rs[0].cardmarket.product_url).replace('cardmarket.com/en/', 'cardmarket.com/de/');
+  if (!/^https:\/\/www\.cardmarket\.com\//.test(u)) return null;
+  cmUrls[id] = u; store.set('pkm-cmurl', cmUrls);
+  return u;
+}
+function cmClick(e){
+  const l = e.target.closest('[data-cm]'); if (!l) return false;
+  e.preventDefault(); e.stopPropagation();
+  const id = l.dataset.id, fall = l.dataset.cm;
+  if (cmUrls[id]){ window.open(cmUrls[id], '_blank', 'noopener'); return true; }
+  /* Fenster sofort öffnen (sonst blockt Safari es), Adresse folgt nach der Suche */
+  const w = window.open('about:blank', '_blank');
+  l.classList.add('busy');
+  cmExact(id).catch(() => null).then(u => {
+    l.classList.remove('busy');
+    const url = u || fall;
+    if (w && !w.closed){ try { w.opener = null; w.location.href = url; return; } catch {} }
+    window.open(url, '_blank', 'noopener');
+  });
+  return true;
+}
 function ownedQty(id){ return col.filter(x => x.id === id).reduce((a, x) => a + x.qty, 0); }
 function renderSet(){
   if (!sv) return;
@@ -2399,7 +2445,7 @@ function renderSet(){
     const q = ownedQty(c.id), img = safeImg(c.image);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : '') + ' – hinzufügen') + '">' +
       (img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(img, 'low')) + '">' : '<img alt="">') +
-      (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name) + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
+      (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name, c.id) + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
       (c._p != null ? '<span class="pr' + (c._us ? ' us' : '') + '">' + esc(eur(c._p)) + (c._us ? ' <small>US</small>' : '') + '</span>' : '') + '</button>';
   }).join('') : '<p class="empty">' + (miss ? 'Du hast alle Karten dieses Sets – Glückwunsch!' : 'Keine Karte passt zur Suche.') + '</p>';
 }
@@ -3159,7 +3205,7 @@ function renderGoal(noFetch){
   $('gGrid').innerHTML = rows.length ? rows.slice(0, gLimit).map(c => {
     const q = owned(c);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
-      (c.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(c.img, 'low')) + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name) +
+      (c.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(c.img, 'low')) + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name, c.id) +
       '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(gPrice(c)) + (gQ() ? ' <small>' + esc(gQ()) + (ratioKnown(gTpid(c), gQ()) ? '' : ' ≈') + '</small>' : '') + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
