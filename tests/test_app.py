@@ -16,6 +16,7 @@ VERSION = re.search(r'Version (\d+\.\d+)', open(os.path.join(ROOT, 'index.html')
 SETS = {"xy1": ("XY", [("1", "Venusaur EX"), ("1a", "Venusaur EX"), ("2", "M Venusaur EX"), ("3", "Pikachu"), ("4", "Blastoise EX")]),
         "xy2": ("Flashfire", [("12", "Charizard EX"), ("13", "M Charizard EX"), ("14", "Zoroark BREAK"), ("15", "Fennekin"), ("100", "Charizard EX")])}
 PRICE = {"xy1-1": 3.2, "xy1-1a": 34.0, "xy1-2": 12.5, "xy1-4": 4.0, "xy2-12": 9.9, "xy2-14": 1.1, "xy2-100": 9.9}
+CMF = {"v": "test", "en": {"xy2": {"14": 1.05, "15": 0.1, "100": 50}}}
 TCP = {"v": "test", "src": "test",
        "ja": {"SV2a|6": [1.5, None, 777001], "SV2a|201": [300, None, 777201], "SV2a|9": [10, None, 777009]},
        "en": {"xy1|1": [4, None, 501], "xy1|2": [14, None, 502], "xy1|4": [5, None, 504], "xy2|12": [30, None, 512],
@@ -35,6 +36,7 @@ def fake_api(route):
     h = {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"}
     body = None
     if 'tcgplayer-preise.json' in u: body = TCP
+    elif 'cardmarket-preise.json' in u: body = CMF
     elif u.endswith('/en/series'): body = [{"id": "xy", "name": "XY"}]
     elif u.endswith('/en/series/xy'): body = {"sets": [{"id": "xy1", "name": "XY"}, {"id": "xy2", "name": "Flashfire"}]}
     elif re.search(r'/ja/sets/SV2a$', u): body = {"id": "SV2a", "name": "ポケモンカード151", "cardCount": {"official": 165, "total": 210}, "cards": [{"id": "SV2a-006", "localId": "006", "name": "リザードン"}, {"id": "SV2a-201", "localId": "201", "name": "リザードンex", "image": "https://assets.tcgdex.net/ja/SV/SV2a/201"}]}
@@ -102,8 +104,8 @@ def page(server):
         pg = b.new_page(viewport={'width': 390, 'height': 844})
         pg.errors = []
         pg.on('pageerror', lambda e: pg.errors.append(str(e)))
-        pg.route('**/*', lambda r: r.continue_() if r.request.url.startswith(f'http://localhost:{PORT}') and 'tcgplayer-preise' not in r.request.url
-                 else (fake_api(r) if any(k in r.request.url for k in ('api.tcgdex', 'tcgplayer-preise', 'workers.dev')) else r.abort()))
+        pg.route('**/*', lambda r: r.continue_() if r.request.url.startswith(f'http://localhost:{PORT}') and 'tcgplayer-preise' not in r.request.url and 'cardmarket-preise' not in r.request.url
+                 else (fake_api(r) if any(k in r.request.url for k in ('api.tcgdex', 'tcgplayer-preise', 'cardmarket-preise', 'workers.dev')) else r.abort()))
         pg.url0 = server
         yield pg
         b.close()
@@ -164,6 +166,16 @@ def test_set_ansicht_preise_und_summe(page):
     k14 = page.locator('#svGrid .cand', has_text='#14').first.inner_text()
     assert '1,10' in k14 and 'US' not in k14   # Cardmarket-Preis wie in der Sammlung, nicht der US-Preis
     assert 'US' in first   # #100 teilt sich die Produkt-ID mit #12 → Cardmarket nicht eindeutig, US-Schätzung bleibt
+    assert page.errors == []
+
+
+def test_set_liste_bis_komplett_mit_cardmarket(page):
+    open_app(page, [item("a", "xy2-13", "13", 41.5)])
+    page.click('#tabSets')
+    page.wait_for_timeout(1500)
+    row = page.locator('.srow[data-s="xy2"]').inner_text()
+    # fehlen 12 (nur US 30 $), 14 (1,05 €), 15 (0,10 €), 100 (Cardmarket 50 € statt US 330 $) → ≈ 78,75 €
+    assert '78,75' in row and 'bis komplett' in row, row
     assert page.errors == []
 
 

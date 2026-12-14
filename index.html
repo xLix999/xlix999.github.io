@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.42 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.43 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.42</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.43</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -617,7 +617,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.42</p>
+    <p class="small">xLixDex Version 3.43</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -825,6 +825,12 @@ let tcpP = null, tcpData = null;
 function loadTcp(){
   if (!tcpP) tcpP = fetch(DATA_RAW + 'tcgplayer-preise.json').then(r => r.ok ? r.json() : Promise.reject()).catch(() => fetch('tcgplayer-preise.json').then(r => r.ok ? r.json() : null)).catch(() => null).then(d => { tcpData = d; return d; });
   return tcpP;
+}
+/* Cardmarket-Preise aller westlichen Karten (wöchentlich von der GitHub-Automatik, cm_preise.py): {setId: {nummer: €}} */
+let cmFileP = null;
+function loadCmFile(){
+  if (!cmFileP) cmFileP = fetch(DATA_RAW + 'cardmarket-preise.json').then(r => r.ok ? r.json() : Promise.reject()).catch(() => fetch('cardmarket-preise.json').then(r => r.ok ? r.json() : null)).catch(() => null).then(d => (d && d.en) || {});
+  return cmFileP;
 }
 const numKey = n => { n = String(n || '').split('/')[0].trim().toUpperCase(); const m = n.match(/^([A-Z]*)0*(\d+)([A-Z]?)$/); return m ? m[1] + m[2] + m[3] : n; };
 async function tcpPricing(c){
@@ -2512,14 +2518,16 @@ async function openSet(setId, lang){
 }
 /* Preis je Karte: PokéWallet-/Cardmarket-Preis aus dem Zwischenspeicher, sonst TCGplayer-Wochendatei (US, umgerechnet) */
 async function svPrices(s){
-  const [d, fx] = await Promise.all([loadTcp(), getUsdEur()]); if (s !== sv) return;
-  const tab = d && (isAsia(s.lang) ? d.ja : d.en), sid = s.setId;
+  const [d, fx, cmf] = await Promise.all([loadTcp(), getUsdEur(), loadCmFile()]); if (s !== sv) return;
+  const tab = d && (isAsia(s.lang) ? d.ja : d.en), sid = s.setId, cmS = !isAsia(s.lang) && cmf[sid];
   // Reihenfolge wie in der Sammlung: Cardmarket (PokéWallet/TCGdex) zuerst, US-Preis nur als Schätzung, solange nichts anderes da ist
   // Teilen sich zwei Karten dieselbe Cardmarket-Produkt-ID (z. B. normale Karte + Full Art), ist der Cardmarket-Preis nicht eindeutig
   const pidN = {}; s.cards.forEach(c => { const pc = pcache[c.id]; if (pc && pc[2] === 'cm' && pc[3]) pidN[pc[3]] = (pidN[pc[3]] || 0) + 1; });
   s.cards.forEach(c => {
     const pc = pcache[c.id];
     if (pc && pc[0] != null && (pc[2] === 'pw' || (pc[2] === 'cm' && !(pc[3] && pidN[pc[3]] > 1)))){ c._p = pc[0]; c._us = false; return; }
+    const cf = cmS && cmS[numKey(c.localId)];
+    if (cf != null && !(pc && pc[2] === 'cm' && pc[3] && pidN[pc[3]] > 1)){ c._p = cf; c._us = false; return; }
     const v = tab && tab[sid + '|' + numKey(c.localId)];
     if (v && (v[0] || v[1])){ c._p = Math.round((v[0] || v[1]) * (fx || 0.92) * 100) / 100; c._us = true; return; }
   });
@@ -3140,14 +3148,14 @@ function setStats(){
   });
   return st;
 }
-let sForeignDone = false, sTcp = null, sTcpBy = null, sFx = 0.92;
+let sForeignDone = false, sTcp = null, sTcpBy = null, sFx = 0.92, sCm = {};
 /* Preise aller Karten je Set aus der Wochen-Preisdatei (für „Kosten bis komplett“) – westlich und japanisch (TCGplayer) */
 function loadSetTcp(){
   const pick = () => { sTcp = sTcpBy ? (sLang === 'west' ? sTcpBy.en : sLang === 'ja' ? sTcpBy.ja : {}) : {}; };
   if (sTcpBy){ pick(); return; }
   sTcpBy = { en: {}, ja: {} }; pick();
-  Promise.all([loadTcp(), getUsdEur()]).then(([d, fx]) => {
-    sFx = fx || 0.92; if (!d) return;
+  Promise.all([loadTcp(), getUsdEur(), loadCmFile()]).then(([d, fx, cmf]) => {
+    sFx = fx || 0.92; sCm = cmf || {}; if (!d) return;
     for (const r of ['en', 'ja']) for (const [k, v] of Object.entries(d[r] || {})){ const i = k.indexOf('|'); const sid = k.slice(0, i); (sTcpBy[r][sid] = sTcpBy[r][sid] || []).push([k.slice(i + 1), v[0] || v[1] || 0]); }
     pick();
     if (!$('viewSets').hidden) renderSets(true);
@@ -3157,6 +3165,7 @@ function loadSetTcp(){
 const numVal = k => { const m = String(k).match(/(\d+)/); return m ? +m[1] : 0; };
 function setMissing(x, nums){
   const list = sTcp && sTcp[x.id], all = x.total || x.off; if (!list || !list.length || !all) return null;
+  const cmS = sLang === 'west' ? sCm[x.id] : null;   // Cardmarket-Preis, sonst US-Preis als Schätzung
   let cost = 0, costB = 0, n = 0, nB = 0, unk = 0, inFile = 0, inFileB = 0;
   const seen = new Set();
   list.forEach(([k, usd]) => {
@@ -3165,7 +3174,8 @@ function setMissing(x, nums){
     inFile++; if (basis) inFileB++;
     if (nums && nums.has(k)) return;
     n++; if (basis) nB++;
-    if (usd){ cost += usd * sFx; if (basis) costB += usd * sFx; } else unk++;
+    const eur = cmS && cmS[k] != null ? cmS[k] : usd ? usd * sFx : null;
+    if (eur != null){ cost += eur; if (basis) costB += eur; } else unk++;
   });
   /* Karten ohne Eintrag in der Preisdatei zählen als fehlend ohne Preis */
   const ownB = nums ? [...nums].filter(k => /^\d+$/.test(k) && +k >= 1 && +k <= x.off).length : 0;
