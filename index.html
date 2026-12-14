@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.19 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.20 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.19</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.20</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -160,6 +160,15 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <input id="pwKey" type="password" autocomplete="off" placeholder="pk_live_…">
     <div class="acts"><button class="pri" id="pwSave">Speichern &amp; testen</button><button id="pwDel" hidden>Schlüssel löschen</button></div>
     <p class="small" id="pwMsg" aria-live="polite"></p>
+  </details>
+  <details class="ai" id="cfBox">
+    <summary>Preise nach Zustand: <span id="cfState" class="aistate">aus</span></summary>
+    <p>Karten mit Zustand unter NM (z. B. EX, LP) bekommen einen passenden Abschlag: Cardmarket-Preis × Verhältnis dieses Zustands zu Near Mint bei TCGplayer – für jede Karte einzeln. Die Abfrage läuft über deine eigene Cloudflare-Weiterleitung, dort liegt auch der PokemonPriceTracker-Schlüssel.</p>
+    <p>Ohne Weiterleitung gelten feste Abschläge: EX 85 %, GD 70 %, LP 60 %, PL 45 %, PO 25 %.</p>
+    <label for="cfUrl">Adresse deiner Weiterleitung</label>
+    <input id="cfUrl" type="url" autocomplete="off" placeholder="https://xlixdex.….workers.dev">
+    <div class="acts"><button class="pri" id="cfSave">Speichern &amp; testen</button><button id="cfDel" hidden>Entfernen</button></div>
+    <p class="small" id="cfMsg" aria-live="polite"></p>
   </details>
   <form class="manual" id="manual">
     <input id="q" placeholder="Name oder Nummer, z. B. Glurak 4/102" autocomplete="off" enterkeyhint="search">
@@ -305,7 +314,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.19</p>
+  <p class="small">xLixDex Version 3.20</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -1565,6 +1574,111 @@ $('pwSave').onclick = async () => {
 };
 $('pwDel').onclick = () => { pw = { key: '' }; store.set('pkm-pw', pw); pwUi(); pwToAccount(); $('pwMsg').textContent = 'Schlüssel gelöscht.'; };
 pwUi();
+
+const COND_TCP = { EX: ['LP'], GD: ['LP', 'MP'], LP: ['MP'], PL: ['HP'], PO: ['DMG'] };
+const COND_FIX = { EX: .85, GD: .7, LP: .6, PL: .45, PO: .25 };
+let cfw = store.get('pkm-cfw', { url: '' });
+let condR = store.get('pkm-condr', {});
+const cfOn = () => !!(cfw && cfw.url);
+function condFactor(x){
+  if (!x || !x.cond || !COND_FIX[x.cond] || x.grade) return 1;
+  const r = x.tpid && condR[x.tpid], c = r && r[0];
+  if (c && c.NM){ const vals = COND_TCP[x.cond].map(k => c[k]).filter(v => v > 0); if (vals.length) return Math.max(0.05, Math.min(1, vals.reduce((a, b) => a + b, 0) / vals.length / c.NM)); }
+  return COND_FIX[x.cond];
+}
+const condSrc = x => x && x.cond && COND_FIX[x.cond] && !x.grade ? (x.tpid && condR[x.tpid] && condR[x.tpid][0] && condR[x.tpid][0].NM ? 'TCGplayer' : 'fest') : '';
+/* ---------- Preise nach Zustand über die eigene Cloudflare-Weiterleitung (PokemonPriceTracker) ---------- */
+function cfUi(){
+  $('cfState').textContent = cfOn() ? 'aktiv' : 'feste Abschläge'; $('cfState').className = 'aistate' + (cfOn() ? ' on' : '');
+  $('cfUrl').value = cfw.url || ''; $('cfDel').hidden = !cfOn();
+}
+const cfBase = () => String(cfw.url || '').trim().replace(/\/+$/, '');
+function cfToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('cfw').set({ url: cfw.url || '' }); } catch {} }
+async function cfFromAccount(){
+  try {
+    const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('cfw').get(), v = d.exists ? d.data() : null;
+    if (v && v.url && !cfOn()){ cfw = { url: v.url }; store.set('pkm-cfw', cfw); cfUi(); condPass(); }
+    else if (cfOn() && !(v && v.url)) cfToAccount();
+  } catch {}
+}
+/* Zustandspreise aus der Antwort lesen – sucht die Felder unabhängig vom genauen Aufbau */
+const COND_NAMES = [['NM', /^(near[ _-]?mint|nearmint|nm)$/i], ['LP', /^(lightly[ _-]?played|lp)$/i], ['MP', /^(moderately[ _-]?played|mp)$/i], ['HP', /^(heavily[ _-]?played|hp)$/i], ['DMG', /^(damaged|dmg)$/i]];
+const condOfKey = k => { const n = String(k).replace(/^(market|price|avg)/i, ''); const f = COND_NAMES.find(([, re]) => re.test(n)); return f ? f[0] : null; };
+function numOf(v){
+  if (typeof v === 'number') return v > 0 ? v : null;
+  if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v)) return +v || null;
+  if (v && typeof v === 'object'){
+    for (const k of ['market', 'marketPrice', 'price', 'avg', 'average', 'mid', 'low', 'lowPrice']) { const n = numOf(v[k]); if (n) return n; }
+    if (Array.isArray(v.history) && v.history.length){ const h = v.history[v.history.length - 1]; return numOf(h && (h.market ?? h.price)); }
+  }
+  return null;
+}
+function pptConds(j, reverse){
+  const groups = [];
+  const walk = (o, path, depth) => {
+    if (!o || typeof o !== 'object' || depth > 7) return;
+    const g = {};
+    for (const [k, v] of Object.entries(o)){ const c = condOfKey(k); if (c){ const n = numOf(v); if (n) g[c] = n; } }
+    if (g.NM && Object.keys(g).length > 1) groups.push([g, path]);
+    for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, path + '/' + k, depth + 1);
+  };
+  const d = j && j.data != null ? (Array.isArray(j.data) ? j.data[0] : j.data) : j;
+  walk(d, '', 0);
+  if (!groups.length) return null;
+  const rev = groups.filter(([, p]) => /reverse/i.test(p)), nonRev = groups.filter(([, p]) => !/reverse/i.test(p));
+  const pool = (reverse && rev.length ? rev : nonRev.length ? nonRev : groups);
+  pool.sort((a, b) => b[0].NM - a[0].NM);
+  return pool[0][0];
+}
+async function cfFetch(path){
+  const r = await fetch(cfBase() + path);
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {}
+  if (!r.ok){ const e = new Error((j && (j.error || j.message)) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+let condBusy = false;
+async function condPass(){
+  if (condBusy) return; condBusy = true;
+  try {
+    const d = await loadTcp(); if (!d) return;
+    let changed = false;
+    for (const x of col){
+      if (!x.cond || !COND_FIX[x.cond] || x.grade || x.tpid) continue;
+      const asia = isAsia(x.lang), sid = x.setId || setOf(x.id), v = (asia ? d.ja : d.en) && (asia ? d.ja : d.en)[sid + '|' + numKey(x.num)];
+      if (v && v[2]){ x.tpid = (asia ? 'ja' : '') + v[2]; changed = true; }
+    }
+    if (changed) save();
+    if (!cfOn()) return;
+    const now = Date.now(), need = [...new Set(col.filter(x => x.cond && COND_FIX[x.cond] && !x.grade && x.tpid && (!condR[x.tpid] || now - condR[x.tpid][1] > (condR[x.tpid][0] ? 14 : 3) * 864e5)).map(x => x.tpid))].slice(0, 25);
+    for (const id of need){
+      try {
+        const j = await cfFetch('/ppt?tcgPlayerId=' + id.replace(/\D/g, '') + (id.startsWith('ja') ? '&language=japanese' : ''));
+        const rev = col.some(x => x.tpid === id && x.variant === 'holo');
+        condR[id] = [pptConds(j, rev), Date.now()];
+      } catch (e) { if (e.status === 429 || e.status === 402){ break; } if (e.status === 403 || e.status === 500) break; condR[id] = [null, Date.now()]; }
+      store.set('pkm-condr', condR);
+      await new Promise(r => setTimeout(r, 1200));
+    }
+    if (need.length){ renderCol(); try { recordHist(); } catch {} }
+  } catch {} finally { condBusy = false; }
+}
+$('cfSave').onclick = async () => {
+  let u = $('cfUrl').value.trim();
+  if (!/^https:\/\/[^\s/]+/.test(u)){ $('cfMsg').textContent = 'Bitte die Adresse deiner Weiterleitung eintragen (beginnt mit https://).'; return; }
+  cfw = { url: u.replace(/\/+$/, '') };
+  $('cfMsg').textContent = 'Prüfe Weiterleitung …';
+  try {
+    const st = await cfFetch('/status');
+    if (!st || !st.ok) throw new Error('Unerwartete Antwort');
+    store.set('pkm-cfw', cfw); cfUi(); cfToAccount();
+    if (!st.ppt){ $('cfMsg').textContent = 'Weiterleitung erreichbar, aber der Schlüssel PPT_KEY fehlt noch in Cloudflare.'; return; }
+    $('cfMsg').textContent = '✓ Weiterleitung funktioniert. Zustandspreise werden jetzt für deine Karten unter NM geladen.' + (fbUser ? ' Adresse im Konto gespeichert.' : '');
+    condR = Object.fromEntries(Object.entries(condR).filter(([, v]) => v[0])); store.set('pkm-condr', condR); condPass();
+  } catch (e) { $('cfMsg').textContent = 'Fehler: ' + (e.message || e) + (e instanceof TypeError ? ' – Adresse prüfen.' : ''); }
+};
+$('cfDel').onclick = () => { cfw = { url: '' }; store.set('pkm-cfw', cfw); cfUi(); cfToAccount(); $('cfMsg').textContent = 'Weiterleitung entfernt – es gelten wieder feste Abschläge.'; renderCol(); };
+cfUi();
+setTimeout(condPass, 8000);
 $('aiDel').onclick = () => { ai = { key: '', model: ai.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); aiToAccount(); $('aiMsg').textContent = 'Schlüssel gelöscht – es wird wieder die einfache Texterkennung genutzt.'; };
 aiUi();
 
@@ -1993,9 +2107,10 @@ function addToCol(c, variant, qty){
   save();
   return ex;
 }
-const itemPrice = x => { if (x.own != null) return x.own; const p = x.prices || {}; return p[basis] ?? p.trend ?? p.avg30 ?? p.avg ?? null; };
+/* Preis nach Zustand: Cardmarket-Preis gilt etwa für NM; darunter Verhältnis Zustand/NM aus TCGplayer (pro Karte), sonst feste Abschläge */
+const itemPrice = x => { if (x.own != null) return x.own; const p = x.prices || {}; const v = p[basis] ?? p.trend ?? p.avg30 ?? p.avg ?? null; return v == null ? null : v * condFactor(x); };
 const CONDS = [['', 'nicht angegeben'], ['MT', 'Mint'], ['NM', 'Near Mint'], ['EX', 'Excellent'], ['GD', 'Good'], ['LP', 'Light Played'], ['PL', 'Played'], ['PO', 'Poor']];
-const itemExtra = x => [x.cond, x.grade, x.buy != null ? 'gekauft ' + eur(x.buy) : '', x.own != null ? 'eigener Wert' : ''].filter(Boolean).join(' · ');
+const itemExtra = x => [x.cond ? x.cond + (x.own == null && condFactor(x) < 1 ? ' (' + Math.round(condFactor(x) * 100) + ' %)' : '') : '', x.grade, x.buy != null ? 'gekauft ' + eur(x.buy) : '', x.own != null ? 'eigener Wert' : ''].filter(Boolean).join(' · ');
 function totals(){ let v = 0, n = 0; col.forEach(x => { n += x.qty; v += (itemPrice(x) || 0) * x.qty; }); return { v, n }; }
 /* App-Installation (iPhone) und Offline-Speicher */
 try {
@@ -2063,7 +2178,7 @@ function editItem(x){
     const buy = num($('eBuy').value), own = num($('eOwn').value);
     if (buy != null && $('eBuy').value.trim()) x.buy = buy; else delete x.buy;
     if (own != null && $('eOwn').value.trim()) x.own = own; else delete x.own;
-    x.updated = Date.now(); $('modal').innerHTML = ''; save(); renderCol();
+    x.updated = Date.now(); $('modal').innerHTML = ''; save(); renderCol(); condPass();
   };
   $('eCond').focus();
 }
@@ -2208,7 +2323,7 @@ let pfRange = store.get('pkm-pfrange', 30), pfMov = store.get('pkm-pfmov', 7), h
 function localDay(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const dayMs = 864e5, dayOf = k => new Date(k + 'T12:00:00').getTime();
 /* Für den Verlauf zählt immer der Trendpreis (unabhängig von der Bewertungs-Auswahl), damit die Kurve vergleichbar bleibt */
-const trendOf = x => { if (x.own != null) return x.own; const p = x.prices || {}; return p.trend ?? p.avg30 ?? p.avg ?? p.low ?? null; };
+const trendOf = x => { if (x.own != null) return x.own; const p = x.prices || {}; const v = p.trend ?? p.avg30 ?? p.avg ?? p.low ?? null; return v == null ? null : v * condFactor(x); };
 const pfValue = () => col.reduce((a, x) => a + (trendOf(x) || 0) * x.qty, 0) + slValue();
 function recordHist(){
   if (!col.length) return;
@@ -3004,7 +3119,7 @@ async function onUser(u){
   col = [...map.values()];
   synced = new Map(remote.map(x => [x.uid, sj(x)]));
   store.set(KEY, col); updHeader(); if (!$('viewCol').hidden) renderCol();
-  aiFromAccount(); pwFromAccount(); histFromAccount(); goalFromAccount(); pricesFromAccount(); sealedFromAccount();
+  aiFromAccount(); pwFromAccount(); cfFromAccount(); histFromAccount(); goalFromAccount(); pricesFromAccount(); sealedFromAccount();
   const okMsg = '✓ Sammlung ist mit deinem Konto verbunden' + (moved ? ' – ' + moved + ' Karten von diesem Gerät übernommen.' : '.');
   if (!push(okMsg)) setSync(okMsg);
   fbUnsub = cardsRef().onSnapshot(s => {
@@ -3065,7 +3180,7 @@ $('accLogout').onclick = async () => {
   sealed = []; store.set('pkm-sealed', sealed);
   hist = {}; store.set(HKEY, hist);
   goal = { series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '' }; store.set('pkm-goal', goal); try { localStorage.removeItem('pkm-goal-set'); } catch {} gCards = null;
-  pw = { key: '' }; store.set('pkm-pw', pw); /* der Claude-Schlüssel bleibt auf dem Gerät (er liegt nicht im Konto) – löschen über „Schlüssel löschen“ */
+  pw = { key: '' }; store.set('pkm-pw', pw); cfw = { url: '' }; store.set('pkm-cfw', cfw); try { cfUi(); } catch {} /* der Claude-Schlüssel bleibt auf dem Gerät (er liegt nicht im Konto) – löschen über „Schlüssel löschen“ */
   try { aiUi(); pwUi(); } catch {}
   $('gGrid').innerHTML = ''; $('gStats').hidden = true; $('gCtl').hidden = true; $('gMsg').textContent = '';
   updHeader(); renderCol(); renderSealed(); if (!$('viewPf').hidden) renderPf(); if (!$('viewSets').hidden) renderSets(true);

@@ -110,7 +110,7 @@ def main():
                     k = sid + '|' + num_key(ext['Number'])
                     tgt = cards_en if lang == 'en' else cards_ja
                     # gleiche Nummer mehrfach (z. B. Varianten): den höheren Normalpreis behalten
-                    if k not in tgt or (n or 0) > (tgt[k][0] or 0): tgt[k] = [n, r]
+                    if k not in tgt or (n or 0) > (tgt[k][0] or 0): tgt[k] = [n, r, x['productId']]
             if has_sealed: sealed_groups.append([g['groupId'], g['name'], lang, (g.get('publishedOn') or '')[:10]])
     if len(sealed) < 1000 or len(cards_en) < 5000:
         sys.exit(f'Zu wenige Daten ({len(sealed)} Sealed, {len(cards_en)} Karten) – nichts geschrieben.')
