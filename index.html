@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.34 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.35 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.34</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.35</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -357,6 +357,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 <main id="viewSets" class="wrap" hidden>
   <div class="sctl">
     <select id="sSort" aria-label="Sortierung"><option value="new">Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="prog">Fortschritt</option><option value="val">Wert meiner Karten</option><option value="cost">Günstigste bis komplett</option><option value="miss">Wenigste fehlende Karten</option></select>
+    <select id="sLang" aria-label="Sprache der Sets"><option value="west">Westliche Sets (EN, DE …)</option><option value="ja">Japanische Sets</option><option value="ko">Koreanische Sets</option><option value="zh-tw">Chinesisch (traditionell)</option><option value="zh-cn">Chinesisch (vereinfacht)</option><option value="th">Thailändische Sets</option><option value="id">Indonesische Sets</option></select>
     <label class="toggle"><input type="checkbox" id="sMine" checked> Nur meine Sets</label>
     <input id="sSearch" placeholder="Set suchen, z. B. Flammenmeer" autocomplete="off">
   </div>
@@ -613,7 +614,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.34</p>
+    <p class="small">xLixDex Version 3.35</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -2951,7 +2952,28 @@ async function slRefreshAll(quiet){
 $('slRefresh').onclick = () => slRefreshAll(false);
 
 /* ---------- Set-Übersicht: alle Sets mit Logo und Fortschritt ---------- */
-let sIdx = null, sLoading = null;
+let sIdx = null, sLoading = null, sLang = store.get('pkm-slang', 'west');
+const sIdxBy = {}, sLoadBy = {};
+/* Asiatische Set-Listen (Japanisch, Koreanisch, Chinesisch, Thai, Indonesisch) – geordnet nach Serien der jeweiligen Sprache */
+async function loadSetIndexLang(lang){
+  const key = 'pkm-setidx-' + lang, cached = store.get(key, null);
+  if (cached && Date.now() - cached.t < 3 * 864e5) return cached.d;
+  const [sets, ser] = await Promise.all([api('sets', lang), api('series', lang).catch(() => [])]);
+  const series = Array.isArray(ser) ? ser : [];
+  const det = await Promise.all(series.map(x => api('series/' + encodeURIComponent(x.id), lang).catch(() => null)));
+  const serOf = {}, ord = {};
+  /* Reihenfolge innerhalb einer Serie: nach der Nummer im Set-Kürzel (SV1 … SV6a), damit „Neueste zuerst“ passt */
+  const setNo = id => { const m = String(id).match(/(\d+)/); return m ? +m[1] : 0; };
+  det.forEach((d, i) => (d && d.sets || []).slice().sort((a, b) => setNo(a.id) - setNo(b.id) || String(a.id).localeCompare(String(b.id))).forEach((st, j) => { serOf[st.id] = series[i].name; ord[st.id] = i * 1000 + j; }));
+  const d = (sets || []).map((x, j) => ({ id: x.id, name: x.name, en: '', logo: x.logo || '', symbol: x.symbol || '', off: (x.cardCount && (x.cardCount.official || x.cardCount.total)) || 0, total: (x.cardCount && x.cardCount.total) || 0, ser: serOf[x.id] || 'Weitere Sets', ord: ord[x.id] != null ? ord[x.id] : 900000 + j, lang }));
+  store.set(key, { t: Date.now(), d });
+  return d;
+}
+async function setsFor(lang){
+  if (sIdxBy[lang]) return sIdxBy[lang];
+  sLoadBy[lang] = sLoadBy[lang] || (lang === 'west' ? loadSetIndex() : loadSetIndexLang(lang));
+  try { return (sIdxBy[lang] = await sLoadBy[lang]); } catch (e) { delete sLoadBy[lang]; throw e; }
+}
 window.lgErr = img => { if (img.dataset.alt){ const a = img.dataset.alt; img.dataset.alt = ''; img.src = a; return; } const sp = document.createElement('span'); sp.textContent = img.dataset.t || ''; img.replaceWith(sp); };
 async function loadSetIndex(){
   const cached = store.get('pkm-setidx', null);
@@ -2967,16 +2989,16 @@ async function loadSetIndex(){
   return d;
 }
 async function openSets(){
-  if (!sIdx){
-    $('sInfo').textContent = 'Lade alle Sets …';
-    try { sIdx = await (sLoading || (sLoading = loadSetIndex())); } catch (e) { sLoading = null; $('sInfo').textContent = 'Sets konnten nicht geladen werden: ' + (e.message || e); return; }
-  }
+  $('sLang').value = sLang;
+  if (!sIdxBy[sLang]){ $('sInfo').textContent = 'Lade alle Sets …'; $('sList').innerHTML = ''; }
+  try { sIdx = await setsFor(sLang); } catch (e) { $('sInfo').textContent = 'Sets konnten nicht geladen werden: ' + (e.message || e); return; }
   renderSets();
 }
 async function addForeignSets(){
   /* Sets, die es nur in anderen Sprachen gibt (z. B. japanische SV2a), aus der Sammlung ergänzen */
   const known = new Set(sIdx.map(x => x.id)), extra = new Map();
-  col.forEach(x => { if (x.setId && !known.has(x.setId) && !extra.has(x.setId)) extra.set(x.setId, x.lang || 'ja'); });
+  if (sLang !== 'west') return;
+  col.forEach(x => { if (x.setId && !isAsia(x.lang) && !known.has(x.setId) && !extra.has(x.setId)) extra.set(x.setId, x.lang || 'de'); });
   for (const [sid, lang] of extra){
     try {
       let d = await api('sets/' + encodeURIComponent(sid), lang); if (!d && isAsia(lang)) for (const al of ASIA_ALT[lang]){ d = await api('sets/' + encodeURIComponent(sid), al).catch(() => null); if (d) break; }
@@ -2989,6 +3011,7 @@ function setStats(){
   const st = {};
   col.forEach(x => {
     const sid = x.setId || setOf(x.id); if (!sid) return;
+    if (sLang === 'west' ? isAsia(x.lang) : x.lang !== sLang) return;
     const o = st[sid] || (st[sid] = { ids: new Set(), sec: new Set(), nums: new Set(), val: 0, langs: {} });
     o.nums.add(numKey(x.num));
     const s0 = sIdx && sIdx.find(y => y.id === sid), n = parseInt(String(x.num || '').replace(/\D/g, ''), 10);
@@ -2997,14 +3020,16 @@ function setStats(){
   });
   return st;
 }
-let sForeignDone = false, sTcp = null, sFx = 0.92;
-/* Preise aller Karten je Set aus der Wochen-Preisdatei (für „Kosten bis komplett“) */
+let sForeignDone = false, sTcp = null, sTcpBy = null, sFx = 0.92;
+/* Preise aller Karten je Set aus der Wochen-Preisdatei (für „Kosten bis komplett“) – westlich und japanisch (TCGplayer) */
 function loadSetTcp(){
-  if (sTcp) return;
-  sTcp = {};
+  const pick = () => { sTcp = sTcpBy ? (sLang === 'west' ? sTcpBy.en : sLang === 'ja' ? sTcpBy.ja : {}) : {}; };
+  if (sTcpBy){ pick(); return; }
+  sTcpBy = { en: {}, ja: {} }; pick();
   Promise.all([loadTcp(), getUsdEur()]).then(([d, fx]) => {
-    sFx = fx || 0.92; if (!d || !d.en) return;
-    for (const [k, v] of Object.entries(d.en)){ const i = k.indexOf('|'); const sid = k.slice(0, i); (sTcp[sid] = sTcp[sid] || []).push([k.slice(i + 1), v[0] || v[1] || 0]); }
+    sFx = fx || 0.92; if (!d) return;
+    for (const r of ['en', 'ja']) for (const [k, v] of Object.entries(d[r] || {})){ const i = k.indexOf('|'); const sid = k.slice(0, i); (sTcpBy[r][sid] = sTcpBy[r][sid] || []).push([k.slice(i + 1), v[0] || v[1] || 0]); }
+    pick();
     if (!$('viewSets').hidden) renderSets(true);
   });
 }
@@ -3061,6 +3086,7 @@ function renderSets(skipForeign){
 $('sList').addEventListener('click', e => { const b = e.target.closest('.srow'); if (b) openSet(b.dataset.s, b.dataset.l); });
 $('sSort').value = store.get('pkm-ssort', 'new');
 $('sSort').onchange = () => { store.set('pkm-ssort', $('sSort').value); renderSets(true); };
+$('sLang').onchange = () => { sLang = $('sLang').value; store.set('pkm-slang', sLang); sIdx = null; openSets(); };
 $('sMine').checked = store.get('pkm-smine', true);
 $('sMine').onchange = () => { store.set('pkm-smine', $('sMine').checked); renderSets(true); };
 $('sSearch').oninput = () => renderSets(true);

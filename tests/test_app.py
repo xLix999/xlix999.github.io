@@ -35,6 +35,10 @@ def fake_api(route):
     if 'tcgplayer-preise.json' in u: body = TCP
     elif u.endswith('/en/series'): body = [{"id": "xy", "name": "XY"}]
     elif u.endswith('/en/series/xy'): body = {"sets": [{"id": "xy1", "name": "XY"}, {"id": "xy2", "name": "Flashfire"}]}
+    elif u.endswith('/ja/sets'): body = [{"id": "SV2a", "name": "ポケモンカード151", "cardCount": {"official": 165, "total": 210}}, {"id": "S12a", "name": "VSTARユニバース", "cardCount": {"official": 172, "total": 262}}]
+    elif u.endswith('/ja/series'): body = [{"id": "SV", "name": "スカーレット&バイオレット"}, {"id": "S", "name": "ソード&シールド"}]
+    elif u.endswith('/ja/series/SV'): body = {"sets": [{"id": "SV2a"}]}
+    elif u.endswith('/ja/series/S'): body = {"sets": [{"id": "S12a"}]}
     elif u.endswith('/en/sets'): body = [{"id": "xy1", "name": "XY", "cardCount": {"official": 146, "total": 146}}, {"id": "xy2", "name": "Flashfire", "cardCount": {"official": 106, "total": 109}}]
     elif re.search(r'/(en|de)/sets/(xy1|xy2)$', u):
         sid = u.rsplit('/', 1)[1]
@@ -285,4 +289,20 @@ def test_fehlliste_nur_ausgewaehlte_karten(page):
     page.wait_for_selector('#cmTxt', timeout=8000)
     txt = page.input_value('#cmTxt')
     assert txt.splitlines() == ['1 Blastoise EX Tackle Big Hit (XY)', '1 Zoroark BREAK (Flashfire)'] or sorted(txt.splitlines()) == sorted(['1 Blastoise EX Tackle Big Hit (XY)', '1 Zoroark BREAK (Flashfire)'])
+    assert page.errors == []
+
+
+def test_sets_in_asiatischen_sprachen(page):
+    ja = item("j", "xy1-1", "1", 2.0); ja.update({"id": "SV2a-006", "lang": "ja", "setId": "SV2a", "set": "ポケモンカード151", "num": "006"})
+    open_app(page, [item("a", "xy2-13", "13", 41.5), ja])
+    page.click('#tabSets')
+    page.wait_for_timeout(1200)
+    assert 'SV2a' not in page.inner_html('#sList')            # westliche Ansicht zeigt keine japanischen Sets
+    page.select_option('#sLang', 'ja')
+    page.wait_for_timeout(1500)
+    html = page.inner_text('#sList')
+    assert 'ポケモンカード151' in html and '1/165' in html       # japanisches Set mit meiner Karte
+    page.uncheck('#sMine')
+    page.wait_for_timeout(300)
+    assert 'VSTARユニバース' in page.inner_text('#sList')
     assert page.errors == []
