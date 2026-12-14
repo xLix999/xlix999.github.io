@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.17 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.18 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.17</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.18</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -305,7 +305,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.17</p>
+  <p class="small">xLixDex Version 3.18</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -2256,9 +2256,19 @@ let pfPts = null;
 function pfChart(){
   const now = Date.now(), from = pfRange ? now - pfRange * dayMs : -Infinity;
   const rec = Object.entries(hist).map(([k, v]) => [dayOf(k), v]).filter(([t]) => t >= from - dayMs / 2).sort((a, b) => a[0] - b[0]);
-  const isEst = rec.length < 3;
-  const pts = isEst ? estPoints().filter(([t]) => t >= from) : rec;
-  if (pts.length && pts[pts.length - 1][0] < now - dayMs / 2) pts.push([now, pfValue()]);
+  /* jeder Tag ein Punkt: Tage ohne gespeicherten Wert (App nicht geöffnet) übernehmen den letzten Wert */
+  const daily = [];
+  if (rec.length){
+    const today = dayOf(localDay(new Date()));
+    for (let t = rec[0][0], i = 0, last = rec[0][1]; t <= today + dayMs / 2; t += dayMs){
+      while (i < rec.length && rec[i][0] <= t + dayMs / 2){ last = rec[i][1]; i++; }
+      daily.push([t, last, true]);
+    }
+    daily[daily.length - 1] = [now, pfValue(), true];
+  }
+  const est = rec.length < 3 ? estPoints().filter(([t]) => t >= from && t < (daily.length ? daily[0][0] : now) - dayMs / 2) : [];
+  const isEst = est.length > 0;
+  const pts = est.concat(daily.length ? daily : [[now, pfValue(), true]]);
   if (!pts.length) return { svg: '<p class="empty">Noch keine Werte – füge Karten hinzu.</p>', note: '', head: '' };
   const W = Math.max(280, Math.round($('pfChart').clientWidth || 340)), H = 210, L0 = 6, R0 = 58, T0 = 18, B0 = 26;
   let t0 = pts[0][0], t1 = pts[pts.length - 1][0]; if (t1 - t0 < dayMs) t0 = t1 - dayMs;
@@ -2278,6 +2288,7 @@ function pfChart(){
   const nT = Math.min(4, Math.max(2, Math.round((t1 - t0) / dayMs) + 1));
   for (let i = 0; i < nT; i++){ const t = t0 + (t1 - t0) * i / (nT - 1); g += '<text x="' + X(t).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + (i === 0 ? 'start' : i === nT - 1 ? 'end' : 'middle') + '">' + (i === nT - 1 ? 'heute' : fmtD(t)) + '</text>'; }
   g += '<path d="' + area + '" fill="url(#pfg)"/><path d="' + d + '" fill="none" stroke="' + col1 + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="miter"' + (isEst ? ' stroke-opacity=".75"' : '') + '/>';
+  if (P.length <= 120) pts.forEach((p, i) => { if (p[2] && i < P.length - 1) g += '<circle cx="' + P[i][0].toFixed(1) + '" cy="' + P[i][1].toFixed(1) + '" r="2.5" fill="' + col1 + '"/>'; });
   const L = P[P.length - 1];
   g += '<circle cx="' + L[0].toFixed(1) + '" cy="' + L[1].toFixed(1) + '" r="6" fill="#fff" stroke="' + col1 + '" stroke-width="3"/>';
   g += '<g id="pfTip" visibility="hidden"><line id="pfTipL" y1="' + T0 + '" y2="' + base + '" stroke="#5b6b7d" stroke-width="1" stroke-dasharray="3 3"/><circle id="pfTipC" r="5" fill="' + col1 + '" stroke="#fff" stroke-width="2"/></g>';
@@ -2286,8 +2297,8 @@ function pfChart(){
   const head = '<span class="' + sgn(diff) + '">' + esc(eurS(diff)) + ' (' + esc(pctS(pct)) + ')</span> <span class="small" style="margin:0">' + (pfRange ? 'in ' + pfRange + ' Tagen' : 'seit ' + fmtD(pts[0][0])) + (isEst ? ' · geschätzt' : '') + '</span>';
   const desc = 'Wertverlauf: von ' + eur(pts[0][1]) + ' auf ' + eur(pts[pts.length - 1][1]) + '.';
   const note = isEst
-    ? 'Geschätzt aus den Cardmarket-Durchschnitten (30 Tage, 7 Tage) deiner heutigen Karten. Ab jetzt speichert die App jeden Tag deinen Gesamtwert' + (fbUser ? ' im Konto' : '') + ' – daraus wird nach und nach dein echter Verlauf.'
-    : rec.length + ' gespeicherte Tageswerte im Zeitraum' + (fbUser ? ' (im Konto)' : '') + '. Tippe in den Chart für einzelne Tage.';
+    ? 'Der Anfang ist geschätzt aus den Cardmarket-Durchschnitten (30 Tage, 7 Tage). Die Punkte sind echte Tageswerte – die App speichert jeden Tag, an dem sie geöffnet wird, deinen Gesamtwert' + (fbUser ? ' im Konto' : '') + '. So bekommt jeder Tag seinen eigenen Zacken.'
+    : rec.length + ' gespeicherte Tageswerte im Zeitraum' + (fbUser ? ' (im Konto)' : '') + '. Jeder Punkt ist ein Tag; an Tagen, an denen die App nicht offen war, gilt der Vortageswert. Tippe in den Chart für einzelne Tage.';
   return { svg: '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + esc(desc) + '">' + g + '</svg><div id="pfTipT" class="pftip" hidden></div>', note, head };
 }
 function pfTipAt(clientX){
@@ -2297,7 +2308,7 @@ function pfTipAt(clientX){
   const [px, py] = pfPts.P[i], [t, v] = pfPts.pts[i];
   $('pfTip').setAttribute('visibility', 'visible'); $('pfTipL').setAttribute('x1', px); $('pfTipL').setAttribute('x2', px); $('pfTipC').setAttribute('cx', px); $('pfTipC').setAttribute('cy', py);
   const tip = $('pfTipT'); tip.hidden = false;
-  tip.textContent = (pfPts.est && i < pfPts.pts.length - 1 ? '≈ ' : '') + new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' · ' + eur(v);
+  tip.textContent = (pfPts.est && !pfPts.pts[i][2] ? '≈ ' : '') + new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' · ' + eur(v);
   const left = px * r.width / pfPts.W; tip.style.left = Math.min(Math.max(left, 70), r.width - 70) + 'px';
 }
 $('pfChart').addEventListener('pointermove', e => pfTipAt(e.clientX));
