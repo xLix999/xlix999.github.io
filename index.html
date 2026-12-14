@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.23 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.24 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.23</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.24</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -317,7 +317,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.23</p>
+  <p class="small">xLixDex Version 3.24</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -635,10 +635,15 @@ const hasCM = c => !!(c && c.pricing && c.pricing.cardmarket && (cmPrices(c, 'no
 /* Ergänzt Preis (aus dem englischen Datensatz) und englischen Namen für den Cardmarket-Link */
 /* Zweite Preisquelle: PokéWallet (eigener kostenloser Schlüssel, 1.000 Abfragen/Tag) – nur wenn TCGdex keinen Preis hat */
 let pw = store.get('pkm-pw', { key: '' });
-const pwOn = () => !!(pw && pw.key);
+/* eigene Cloudflare-Weiterleitung: hält die Schlüssel (PokemonPriceTracker, PokéWallet) – die App kennt sie nicht */
+let cfw = store.get('pkm-cfw', { url: '' });
+const cfOn = () => !!(cfw && cfw.url);
+const cfBase = () => String(cfw.url || '').trim().replace(/\/+$/, '');
+const pwViaCf = () => !!(cfOn() && cfw.pw);
+const pwOn = () => !!(pw && pw.key) || pwViaCf();
 let pwLastError = '';
 async function pwFetch(path){
-  const r = await fetch('https://api.pokewallet.io' + path, { headers: { 'X-API-Key': pw.key } });
+  const r = pwViaCf() ? await fetch(cfBase() + '/pw' + path) : await fetch('https://api.pokewallet.io' + path, { headers: { 'X-API-Key': pw.key } });
   if (r.status === 401) throw Object.assign(new Error('PokéWallet-Schlüssel ungültig'), { status: 401 });
   if (r.status === 429) throw Object.assign(new Error('PokéWallet: Abfragelimit erreicht – später erneut'), { status: 429 });
   if (!r.ok) throw new Error('PokéWallet HTTP ' + r.status);
@@ -1553,15 +1558,17 @@ async function aiFromAccount(){
   } catch {}
 }
 function pwUi(){
-  $('pwState').textContent = pwOn() ? 'aktiv' : 'aus'; $('pwState').className = 'aistate' + (pwOn() ? ' on' : '');
-  $('pwKey').value = ''; $('pwKey').placeholder = pwOn() ? 'Gespeichert: …' + pw.key.slice(-4) : 'pk_live_…';
-  $('pwDel').hidden = !pwOn();
+  $('pwState').textContent = pwViaCf() ? 'aktiv (über Weiterleitung)' : pwOn() ? 'aktiv' : 'aus'; $('pwState').className = 'aistate' + (pwOn() ? ' on' : '');
+  $('pwKey').value = ''; $('pwKey').placeholder = pwViaCf() ? 'Schlüssel liegt sicher bei Cloudflare' : pwOn() ? 'Gespeichert: …' + pw.key.slice(-4) : 'pk_live_…';
+  $('pwKey').disabled = pwViaCf(); $('pwSave').hidden = pwViaCf();
+  $('pwDel').hidden = !(pw && pw.key);
 }
 function pwToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('pokewallet').set({ key: pw.key || '' }); } catch {} }
 async function pwFromAccount(){
   try {
     const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('pokewallet').get();
     const v = d.exists ? d.data() : null;
+    if (pwViaCf()){ if (v && v.key) pwToAccount(); return; }
     if (v && v.key && !pwOn()){ pw = { key: v.key }; store.set('pkm-pw', pw); pwUi(); }
     else if (pwOn() && !(v && v.key)) pwToAccount();
   } catch {}
@@ -1582,9 +1589,7 @@ pwUi();
 
 const COND_TCP = { EX: ['LP'], GD: ['LP', 'MP'], LP: ['MP'], PL: ['HP'], PO: ['DMG'] };
 const COND_FIX = { EX: .85, GD: .7, LP: .6, PL: .45, PO: .25 };
-let cfw = store.get('pkm-cfw', { url: '' });
 let condR = store.get('pkm-condr', {});
-const cfOn = () => !!(cfw && cfw.url);
 function ratioFor(tpid, cond){
   if (!COND_FIX[cond]) return 1;
   const r = tpid && condR[tpid], c = r && r[0];
@@ -1605,12 +1610,11 @@ function cfUi(){
   $('cfState').textContent = cfOn() ? 'aktiv' : 'feste Abschläge'; $('cfState').className = 'aistate' + (cfOn() ? ' on' : '');
   $('cfUrl').value = cfw.url || ''; $('cfDel').hidden = !cfOn();
 }
-const cfBase = () => String(cfw.url || '').trim().replace(/\/+$/, '');
 function cfToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('cfw').set({ url: cfw.url || '' }); } catch {} }
 async function cfFromAccount(){
   try {
     const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('cfw').get(), v = d.exists ? d.data() : null;
-    if (v && v.url && !cfOn()){ cfw = { url: v.url }; store.set('pkm-cfw', cfw); cfUi(); condPass(); }
+    if (v && v.url && !cfOn()){ cfw = { url: v.url }; store.set('pkm-cfw', cfw); cfUi(); await cfCheck(); condPass(); }
     else if (cfOn() && !(v && v.url)) cfToAccount();
   } catch {}
 }
@@ -1685,14 +1689,23 @@ $('cfSave').onclick = async () => {
   try {
     const st = await cfFetch('/status');
     if (!st || !st.ok) throw new Error('Unerwartete Antwort');
-    store.set('pkm-cfw', cfw); cfUi(); cfToAccount();
+    store.set('pkm-cfw', cfw); cfUi(); cfToAccount(); cfApplyStatus(st);
     if (!st.ppt){ $('cfMsg').textContent = 'Weiterleitung erreichbar, aber der Schlüssel PPT_KEY fehlt noch in Cloudflare.'; return; }
     $('cfMsg').textContent = '✓ Weiterleitung funktioniert. Zustandspreise werden jetzt für deine Karten unter NM geladen.' + (fbUser ? ' Adresse im Konto gespeichert.' : '');
     condR = Object.fromEntries(Object.entries(condR).filter(([, v]) => v[0])); store.set('pkm-condr', condR); condPass();
   } catch (e) { $('cfMsg').textContent = 'Fehler: ' + (e.message || e) + (e instanceof TypeError ? ' – Adresse prüfen.' : ''); }
 };
-$('cfDel').onclick = () => { cfw = { url: '' }; store.set('pkm-cfw', cfw); cfUi(); cfToAccount(); $('cfMsg').textContent = 'Weiterleitung entfernt – es gelten wieder feste Abschläge.'; renderCol(); };
+$('cfDel').onclick = () => { cfw = { url: '' }; store.set('pkm-cfw', cfw); cfUi(); pwUi(); cfToAccount(); $('cfMsg').textContent = 'Weiterleitung entfernt – es gelten wieder feste Abschläge.'; renderCol(); };
+/* Weiterleitung kennt den PokéWallet-Schlüssel → gespeicherten Schlüssel aus App und Konto entfernen */
+function cfApplyStatus(st){
+  const had = !!cfw.pw; cfw.pw = !!(st && st.pw); cfw.ppt = !!(st && st.ppt); store.set('pkm-cfw', cfw);
+  if (cfw.pw && pw && pw.key){ pw = { key: '' }; store.set('pkm-pw', pw); pwToAccount(); }
+  if (had !== cfw.pw) pwCache.clear();
+  pwUi();
+}
+async function cfCheck(){ if (!cfOn()) return; try { cfApplyStatus(await cfFetch('/status')); } catch {} }
 cfUi();
+cfCheck();
 setTimeout(condPass, 8000);
 $('aiDel').onclick = () => { ai = { key: '', model: ai.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); aiToAccount(); $('aiMsg').textContent = 'Schlüssel gelöscht – es wird wieder die einfache Texterkennung genutzt.'; };
 aiUi();
@@ -2578,7 +2591,8 @@ const pwImgCache = new Map();
 function pwImage(id){
   if (!id || !pwOn()) return Promise.resolve(null);
   if (!pwImgCache.has(id)) pwImgCache.set(id, (async () => {
-    const r = await fetch('https://api.pokewallet.io/images/' + encodeURIComponent(id) + '?size=low', { headers: { 'X-API-Key': pw.key } });
+    const p = '/images/' + encodeURIComponent(id) + '?size=low';
+    const r = pwViaCf() ? await fetch(cfBase() + '/pw' + p) : await fetch('https://api.pokewallet.io' + p, { headers: { 'X-API-Key': pw.key } });
     if (!r.ok) return null;
     const b = await r.blob(); return b.size ? URL.createObjectURL(b) : null;
   })().catch(() => null));
