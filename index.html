@@ -1,11 +1,17 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.14 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.16 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>xLixDex</title>
 <meta name="apple-mobile-web-app-title" content="xLixDex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <meta name="application-name" content="xLixDex">
 <meta name="theme-color" content="#2a75bb">
 <meta name="color-scheme" content="light">
@@ -43,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.14</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.16</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -106,6 +112,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .qi .r{text-align:right;display:flex;align-items:center;gap:8px}
 .qi .rm{min-height:36px;width:36px;padding:0;border-radius:10px}
 </style>
+<div id="iosHint" class="wrap" hidden style="margin-top:12px"><div style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center"><img src="icon-180.png" alt="" style="width:40px;height:40px;border-radius:10px"><div style="flex:1;font-size:14px"><b>xLixDex als App installieren:</b> unten auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen, dann <b>„Zum Home-Bildschirm“</b>.</div><button id="iosHintX" aria-label="Hinweis schließen" style="min-height:36px;padding:0 10px">✕</button></div></div>
 <main id="viewScan" class="wrap">
   <div class="cam" id="cam">
     <video id="video" playsinline muted></video>
@@ -130,7 +137,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <details class="ai" id="aiBox">
     <summary>KI-Erkennung (Claude): <span id="aiState" class="aistate">aus</span></summary>
     <p>Mit KI liest Claude das Foto der Karte – Name, Nummer, Sprache und Reverse-Holo – deutlich zuverlässiger als die einfache Texterkennung. Den Preis holt die Seite danach wie gewohnt aus den Cardmarket-Daten.</p>
-    <p>Du brauchst dafür einen eigenen API-Schlüssel von <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Guthaben aufladen, Schlüssel unter „API Keys“ erstellen). Der Schlüssel wird nur an Anthropic gesendet. Bist du angemeldet, wird er zusätzlich in deinem Konto gespeichert (nur du kannst ihn lesen), sodass du ihn nur einmal eingeben musst.</p>
+    <p>Du brauchst dafür einen eigenen API-Schlüssel von <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Guthaben aufladen, Schlüssel unter „API Keys“ erstellen). Der Schlüssel wird nur an Anthropic gesendet. Er bleibt <b>nur auf diesem Gerät</b> und wird nicht im Konto gespeichert – auf einem neuen Gerät gibst du ihn einmal neu ein (Schlüssel gut aufheben, z. B. im Passwort-Manager).</p>
+    <p class="small">Tipp zur Sicherheit: Setze in der Claude-Console unter <a href="https://platform.claude.com/spending/spend-limits" target="_blank" rel="noopener">Ausgabenlimits</a> ein Monatslimit, z. B. 5 $. Dann kann nie mehr verbraucht werden.</p>
     <label for="aiKey">API-Schlüssel</label>
     <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
     <label for="aiModel">Modell</label>
@@ -222,7 +230,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .item small{color:var(--mute);font-size:13px;display:block}
 .item .r{text-align:right}
 .item .r strong{display:block;font-size:18px}
-.item .ops{display:flex;gap:4px;justify-content:flex-end;margin-top:4px}
+.item .ops{display:grid;grid-template-columns:repeat(2,36px);gap:4px;justify-content:end;margin-top:4px}
 .item .ops button{min-height:36px;width:36px;padding:0;border-radius:10px}
 .empty{text-align:center;color:var(--mute);padding:40px 16px}
 .viewseg{grid-column:1/-1}.viewseg button{flex:1}
@@ -294,9 +302,10 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <input type="file" id="restore" accept="application/json,.json" hidden>
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
+  <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.14</p>
+  <p class="small">xLixDex Version 3.16</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -304,7 +313,9 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 #viewGoal{padding-top:16px;padding-bottom:40px}
 #gSetup summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #gSetup .lbl{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+#gSetup .seg{flex-wrap:wrap}
 #gSetup .seg button{min-height:36px;padding:0 12px;font-size:14px}
+.gsets h4{margin:8px 0 2px;font-size:13px;color:var(--mute)}
 .gsets{display:grid;gap:4px;margin-top:8px;max-height:260px;overflow:auto;padding:4px}
 .gsets label{display:flex;gap:8px;align-items:center;font-size:14px}
 .gsets input{width:20px;min-height:20px;accent-color:var(--blue)}
@@ -366,10 +377,11 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .srow small{display:flex;justify-content:space-between;gap:8px;color:var(--mute);font-size:13px}
 .srow small strong{color:var(--ink)}
 .sdone{color:var(--ok);font-weight:700}
+.srow small.smiss{margin-top:2px;color:var(--blue2)}
 </style>
 <main id="viewSets" class="wrap" hidden>
   <div class="sctl">
-    <select id="sSort" aria-label="Sortierung"><option value="new">Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="prog">Fortschritt</option><option value="val">Wert</option></select>
+    <select id="sSort" aria-label="Sortierung"><option value="new">Neueste zuerst</option><option value="old">Älteste zuerst</option><option value="prog">Fortschritt</option><option value="val">Wert meiner Karten</option><option value="cost">Günstigste bis komplett</option><option value="miss">Wenigste fehlende Karten</option></select>
     <label class="toggle"><input type="checkbox" id="sMine" checked> Nur meine Sets</label>
     <input id="sSearch" placeholder="Set suchen, z. B. Flammenmeer" autocomplete="off">
   </div>
@@ -380,8 +392,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 <main id="viewGoal" class="wrap" hidden>
   <details class="pfcard" id="gSetup" style="margin-top:0">
     <summary><b>Sammelziel:</b> <span id="gSum">…</span></summary>
-    <label class="lbl" for="gSeries">Ära</label>
-    <select id="gSeries"><option>Lade …</option></select>
+    <span class="lbl">Ären (mehrere möglich)</span>
+    <div class="seg" id="gSeries" role="group" aria-label="Ären"><span class="small">Lade …</span></div>
     <span class="lbl">Kartentypen (mehrere möglich)</span>
     <div class="seg" id="gTypes" role="group" aria-label="Kartentypen"></div>
     <label class="lbl" for="gName">Nur Karten mit diesem Namen (optional, englisch)</label>
@@ -697,6 +709,25 @@ async function ptcgPricing(c){
 }
 /* Fullarts/Secret Rares: TCGdex verknüpft sie teils mit dem Cardmarket-Produkt der normalen Karte gleichen Namens
    (z. B. Glurak-EX 100/106 und 12/106 → gleiche Produkt-ID). Dann ist der Preis falsch – PokéWallet unterscheidet die Versionen */
+/* Wöchentliche TCGplayer-Preisdatei (von der GitHub-Automatik erzeugt) – sofortiger US-Richtpreis ohne PokéWallet-Abfrage */
+const DATA_RAW = 'https://raw.githubusercontent.com/xLix999/xlix999.github.io/main/';
+let tcpP = null;
+function loadTcp(){
+  if (!tcpP) tcpP = fetch(DATA_RAW + 'tcgplayer-preise.json').then(r => r.ok ? r.json() : Promise.reject()).catch(() => fetch('tcgplayer-preise.json').then(r => r.ok ? r.json() : null)).catch(() => null);
+  return tcpP;
+}
+const numKey = n => { n = String(n || '').split('/')[0].trim().toUpperCase(); const m = n.match(/^([A-Z]*)0*(\d+)([A-Z]?)$/); return m ? m[1] + m[2] + m[3] : n; };
+async function tcpPricing(c){
+  try {
+    const d = await loadTcp(); if (!d || !c) return null;
+    const sid = (c.set && c.set.id) || setOf(c.id), lid = c.localId || String(c.id).slice(String(c.id).lastIndexOf('-') + 1);
+    const asia = isAsia(c._lang) && !c._eqv;
+    const v = (asia ? d.ja : d.en) && (asia ? d.ja : d.en)[sid + '|' + numKey(lid)];
+    if (!v || !(v[0] || v[1])) return null;
+    const fx = await getUsdEur(), e = x => x ? Math.round(x * fx * 100) / 100 : null;
+    return { cardmarket: { trend: e(v[0] || v[1]), 'trend-holo': e(v[1] || v[0]), src: 'TCGplayer (USA, in Euro umgerechnet)', usd: true, updated: d.v } };
+  } catch { return null; }
+}
 const SPECIAL_RE = /([ -](EX|GX|ex|V|VMAX|VSTAR)|BREAK|LV\.X|★|☆)$/;
 const setBriefCache = new Map();
 const setBrief = sid => { if (!setBriefCache.has(sid)) setBriefCache.set(sid, api('sets/' + encodeURIComponent(sid), 'en').catch(() => null)); return setBriefCache.get(sid); };
@@ -719,7 +750,8 @@ async function fixAmbig(c){
   try {
     if (!hasCM(c) || !(await cmAmbig(c))) return c;
     const pp = await pwPricing(c);
-    if (pp) c.pricing = pp; else c.pricing = { cardmarket: Object.assign({}, c.pricing.cardmarket, { unsure: true }) };
+    const tp = pp ? null : await tcpPricing(c);
+    if (pp) c.pricing = pp; else if (tp) c.pricing = tp; else c.pricing = { cardmarket: Object.assign({}, c.pricing.cardmarket, { unsure: true }) };
   } catch {}
   return c;
 }
@@ -734,7 +766,7 @@ async function enrich(c, l){
   if (c._lang === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; }
   if (isAsia(c._lang) && (!safeImg(c.image) || !hasCM(c))) await asiaFill([c], c._lang);
   await fixAmbig(c);
-  if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(c._lang) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; }
+  if (!hasCM(c)){ const pp = (await pwPricing(c)) || (await tcpPricing(c)) || (isWest(c._lang) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; }
   return c;
 }
 async function getCard(id, l){
@@ -1483,14 +1515,15 @@ $('aiSave').onclick = async () => {
   }
 };
 $('aiModel').onchange = () => { ai.model = $('aiModel').value; if (aiOn()){ store.set('pkm-ai', ai); aiToAccount(); } };
-/* Schlüssel im eigenen Konto ablegen (nur du kannst ihn lesen), damit er auf allen Geräten gilt */
-function aiToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('ai').set({ key: ai.key || '', model: ai.model || 'auto' }); } catch {} }
+/* Der Claude-Schlüssel bleibt nur auf diesem Gerät – im Konto steht nur die Modell-Auswahl.
+   Ein früher im Konto gespeicherter Schlüssel wird einmalig übernommen und dann aus dem Konto gelöscht. */
+function aiToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('ai').set({ key: '', model: ai.model || 'auto' }); } catch {} }
 async function aiFromAccount(){
   try {
     const d = await fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('ai').get();
     const v = d.exists ? d.data() : null;
-    if (v && v.key && !aiOn()){ ai = { key: v.key, model: v.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); }
-    else if (aiOn() && !(v && v.key)) aiToAccount();
+    if (v && v.key){ if (!aiOn()){ ai = { key: v.key, model: v.model || ai.model || 'auto' }; store.set('pkm-ai', ai); aiUi(); } aiToAccount(); }
+    else if (v && v.model && !aiOn()){ ai.model = v.model; store.set('pkm-ai', ai); aiUi(); }
   } catch {}
 }
 function pwUi(){
@@ -1948,8 +1981,18 @@ function addToCol(c, variant, qty){
   save();
   return ex;
 }
-const itemPrice = x => { const p = x.prices || {}; return p[basis] ?? p.trend ?? p.avg30 ?? p.avg ?? null; };
+const itemPrice = x => { if (x.own != null) return x.own; const p = x.prices || {}; return p[basis] ?? p.trend ?? p.avg30 ?? p.avg ?? null; };
+const CONDS = [['', 'nicht angegeben'], ['MT', 'Mint'], ['NM', 'Near Mint'], ['EX', 'Excellent'], ['GD', 'Good'], ['LP', 'Light Played'], ['PL', 'Played'], ['PO', 'Poor']];
+const itemExtra = x => [x.cond, x.grade, x.buy != null ? 'gekauft ' + eur(x.buy) : '', x.own != null ? 'eigener Wert' : ''].filter(Boolean).join(' · ');
 function totals(){ let v = 0, n = 0; col.forEach(x => { n += x.qty; v += (itemPrice(x) || 0) * x.qty; }); return { v, n }; }
+/* App-Installation (iPhone) und Offline-Speicher */
+try {
+  const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && !standalone && !store.get('pkm-ioshint-off', false)) $('iosHint').hidden = false;
+  $('iosHintX').onclick = () => { $('iosHint').hidden = true; store.set('pkm-ioshint-off', true); };
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+} catch {}
 function slValue(){ try { return sealed.reduce((a, x) => a + (x.price || 0) * x.qty, 0); } catch { return 0; } }
 function updHeader(){ const t = totals(); $('hdrVal').textContent = eur(t.v + slValue()); $('tabCount').textContent = t.n ? '(' + t.n + ')' : ''; try { recordHist(); if (!$('viewPf').hidden) renderPf(); if (!$('viewSets').hidden && sIdx) renderSets(); if (!$('viewGoal').hidden && gCards) renderGoal(); } catch {} }
 const langShort = x => { const l = x.lang || 'de'; return L[l] ? L[l].s : l.toUpperCase(); };
@@ -1971,7 +2014,7 @@ function renderCol(){
     $('list').innerHTML = items.length ? items.map(x => {
       const pr = itemPrice(x);
       return '<li class="tile item2" data-u="' + esc(x.uid) + '" tabindex="0" aria-label="' + esc(x.name + ', ' + x.qty + '×, Set öffnen') + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/high.webp') + '">' : '<img alt="">') +
-        '<span class="badge lg">' + esc(langShort(x)) + '</span>' + (x.qty > 1 ? '<span class="cnt">' + x.qty + '×</span>' : '') +
+        '<span class="badge lg">' + esc(langShort(x)) + (x.grade ? ' · ' + esc(x.grade) : x.cond ? ' · ' + esc(x.cond) : '') + '</span>' + (x.qty > 1 ? '<span class="cnt">' + x.qty + '×</span>' : '') +
         '<b>' + esc(x.name) + '</b><small>' + esc(x.set + ' · ' + x.num + (x.total ? '/' + x.total : '') + (x.variant === 'holo' ? ' · Holo/Reverse' : '')) + '</small><div class="tv">' + eur(pr == null ? null : pr * x.qty) + '</div></li>';
     }).join('') : '<li class="empty">' + (col.length ? 'Keine Karte passt zur Suche.' : 'Noch keine Karten. Scanne deine erste Karte im Tab „Scannen“.') + '</li>';
     return;
@@ -1979,8 +2022,8 @@ function renderCol(){
   $('list').innerHTML = items.length ? items.map(x => {
     const pr = itemPrice(x);
     return '<li class="item" data-u="' + esc(x.uid) + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/low.webp') + '">' : '<img alt="">') +
-      '<div><b>' + esc(x.name) + '<span class="badge">' + esc(langShort(x)) + '</span>' + (x.variant === 'holo' ? ' · Holo/Reverse' : '') + '</b><small>' + esc(x.set + ' · ' + x.num + (x.total ? '/' + x.total : '')) + '</small><small>' + x.qty + '× ' + eur(pr) + '</small></div>' +
-      '<div class="r"><strong>' + eur(pr == null ? null : pr * x.qty) + '</strong><div class="ops"><button data-o="-1" aria-label="Weniger">−</button><button data-o="1" aria-label="Mehr">+</button><button data-o="del" aria-label="Entfernen">✕</button></div></div></li>';
+      '<div><b>' + esc(x.name) + '<span class="badge">' + esc(langShort(x)) + '</span>' + (x.variant === 'holo' ? ' · Holo/Reverse' : '') + '</b><small>' + esc(x.set + ' · ' + x.num + (x.total ? '/' + x.total : '')) + '</small><small>' + x.qty + '× ' + eur(pr) + (itemExtra(x) ? ' · ' + esc(itemExtra(x)) : '') + '</small></div>' +
+      '<div class="r"><strong>' + eur(pr == null ? null : pr * x.qty) + '</strong><div class="ops"><button data-o="-1" aria-label="Weniger">−</button><button data-o="1" aria-label="Mehr">+</button><button data-o="edit" aria-label="Zustand, Kaufpreis, Grading bearbeiten">✎</button><button data-o="del" aria-label="Entfernen">✕</button></div></div></li>';
   }).join('') : '<li class="empty">' + (col.length ? 'Keine Karte passt zur Suche.' : 'Noch keine Karten. Scanne deine erste Karte im Tab „Scannen“.') + '</li>';
 }
 let view = store.get('pkm-view', 'list');
@@ -1991,6 +2034,27 @@ $('filter').oninput = renderCol;
 $('sort').onchange = renderCol;
 $('basis').onchange = () => { basis = $('basis').value; store.set('pkm-basis', basis); updHeader(); renderCol(); };
 
+/* Zustand, Grading, Kaufpreis und eigenen Wert einer Karte bearbeiten */
+function editItem(x){
+  const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
+  const [gc, gn] = String(x.grade || '').split(' ');
+  $('modal').innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="eT"><div><p id="eT" style="margin:0 0 10px"><b>' + esc(x.name) + '</b><br><span class="small" style="margin:0">' + esc(x.set + ' · ' + x.num + ' · ' + langShort(x)) + '</span></p>' +
+    '<label for="eCond">Zustand</label><select id="eCond">' + CONDS.map(([v, n]) => '<option value="' + v + '"' + ((x.cond || '') === v ? ' selected' : '') + '>' + (v ? v + ' – ' : '') + n + '</option>').join('') + '</select>' +
+    '<label for="eGc" style="margin-top:8px;display:block">Grading</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><select id="eGc">' + ['', 'PSA', 'BGS', 'CGC', 'TAG', 'GSG', 'PCA'].map(v => '<option' + ((gc || '') === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select><input id="eGn" inputmode="decimal" placeholder="Note, z. B. 10" value="' + esc(gn || '') + '"></div>' +
+    '<label for="eBuy" style="margin-top:8px;display:block">Kaufpreis je Stück (€)</label><input id="eBuy" inputmode="decimal" placeholder="optional" value="' + (x.buy != null ? String(x.buy).replace('.', ',') : '') + '">' +
+    '<label for="eOwn" style="margin-top:8px;display:block">Eigener Wert je Stück (€) – z. B. für gegradete Karten</label><input id="eOwn" inputmode="decimal" placeholder="leer = Marktpreis" value="' + (x.own != null ? String(x.own).replace('.', ',') : '') + '">' +
+    '<div class="acts" style="margin-top:14px"><button id="mNo">Abbrechen</button><button class="pri" id="mYes">Speichern</button></div></div></div>';
+  $('mNo').onclick = () => $('modal').innerHTML = '';
+  $('mYes').onclick = () => {
+    x.cond = $('eCond').value || undefined; if (!x.cond) delete x.cond;
+    const g = ($('eGc').value + ' ' + $('eGn').value.trim()).trim(); if ($('eGc').value && g) x.grade = g; else delete x.grade;
+    const buy = num($('eBuy').value), own = num($('eOwn').value);
+    if (buy != null && $('eBuy').value.trim()) x.buy = buy; else delete x.buy;
+    if (own != null && $('eOwn').value.trim()) x.own = own; else delete x.own;
+    x.updated = Date.now(); $('modal').innerHTML = ''; save(); renderCol();
+  };
+  $('eCond').focus();
+}
 function confirmBox(msg, ok){
   $('modal').innerHTML = '<div class="modal"><div><p>' + esc(msg) + '</p><div class="acts"><button id="mNo">Abbrechen</button><button class="pri" id="mYes">Entfernen</button></div></div></div>';
   $('mNo').onclick = () => $('modal').innerHTML = '';
@@ -2073,23 +2137,37 @@ $('list').addEventListener('click', e => {
   if (!b){ const li = e.target.closest('.item, .item2'); if (!li) return; const x = col.find(i => i.uid === li.dataset.u); if (x) openSet(x.setId || setOf(x.id), x.lang || 'de'); return; }
   const x = col.find(i => i.uid === b.closest('.item').dataset.u); if (!x) return;
   const o = b.dataset.o;
+  if (o === 'edit') return editItem(x);
   if (o === 'del' || (o === '-1' && x.qty === 1)){
     confirmBox(x.name + ' aus der Sammlung entfernen?', () => { col = col.filter(i => i !== x); save(); renderCol(); });
   } else { x.qty += +o; save(); renderCol(); }
 });
 
-$('btnRefresh').onclick = async () => {
-  if (!col.length) return;
+let refreshBusy = false;
+async function refreshPrices(quiet){
+  if (!col.length || refreshBusy) return; refreshBusy = true;
   const btn = $('btnRefresh'); btn.disabled = true;
+  try {
   const keys = [...new Set(col.map(x => (isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id))];
   let done = 0, fail = 0; const cache = {};
   const q = keys.slice();
-  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { let c = await api('cards/' + encodeURIComponent(id), l); if (!c && isAsia(l)) c = await api('cards/' + encodeURIComponent(id), 'en'); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (isAsia(l) && !hasCM(c)) await asiaFill([c], l); await fixAmbig(c); if (!hasCM(c)){ const pp = (await pwPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
+  async function run(){ while (q.length){ const k = q.shift(); const [l, id] = k.split('|'); try { let c = await api('cards/' + encodeURIComponent(id), l); if (!c && isAsia(l)) c = await api('cards/' + encodeURIComponent(id), 'en'); if (c){ c._lang = l; if (l === 'en'){ c._en = c.name; c._enSet = c.set && c.set.name; } if (isAsia(l) && !hasCM(c)) await asiaFill([c], l); await fixAmbig(c); if (!hasCM(c)){ const pp = (await pwPricing(c)) || (await tcpPricing(c)) || (isWest(l) ? await ptcgPricing(c) : null); if (pp) c.pricing = pp; } } cache[k] = c; } catch { fail++; } done++; $('colStatus').textContent = 'Aktualisiere Preise … ' + done + '/' + keys.length; } }
   await Promise.all([run(), run(), run(), run()]);
   col.forEach(x => { const c = cache[(isWest(x.lang || 'de') ? 'en' : x.lang) + '|' + x.id]; if (c){ const p = cmPrices(c, x.variant); if (p){ x.prices = p; x.updated = Date.now(); } } });
-  save(); renderCol(); btn.disabled = false;
-  $('colStatus').textContent = 'Preise aktualisiert (' + new Date().toLocaleString('de-DE') + ')' + (fail ? ' – ' + fail + ' Karten nicht erreichbar.' : '.');
-};
+  save(); renderCol();
+  store.set('pkm-lastref', Date.now());
+  $('colStatus').textContent = (quiet ? 'Automatisch aktualisiert: ' : 'Preise aktualisiert (') + new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (quiet ? '' : ')') + (fail ? ' – ' + fail + ' Karten nicht erreichbar.' : '.');
+  } finally { btn.disabled = false; refreshBusy = false; }
+}
+$('btnRefresh').onclick = () => refreshPrices(false);
+/* einmal am Tag automatisch: Karten- und Sealed-Preise im Hintergrund erneuern (solange die App offen ist) */
+function autoRefresh(){
+  if (refreshBusy || document.hidden) return;
+  if (Date.now() - store.get('pkm-lastref', 0) < 20 * 3600e3 || !col.length) return;
+  refreshPrices(true).then(() => { try { if (sealed.length) slRefreshAll(true); } catch {} });
+}
+setTimeout(autoRefresh, 15000); setInterval(autoRefresh, 30 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(autoRefresh, 3000); });
 
 /* ---------- Portfolio: Wertverlauf und Mover ---------- */
 const HKEY = 'pkm-history';
@@ -2098,7 +2176,7 @@ let pfRange = store.get('pkm-pfrange', 30), pfMov = store.get('pkm-pfmov', 7), h
 function localDay(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 const dayMs = 864e5, dayOf = k => new Date(k + 'T12:00:00').getTime();
 /* Für den Verlauf zählt immer der Trendpreis (unabhängig von der Bewertungs-Auswahl), damit die Kurve vergleichbar bleibt */
-const trendOf = x => { const p = x.prices || {}; return p.trend ?? p.avg30 ?? p.avg ?? p.low ?? null; };
+const trendOf = x => { if (x.own != null) return x.own; const p = x.prices || {}; return p.trend ?? p.avg30 ?? p.avg ?? p.low ?? null; };
 const pfValue = () => col.reduce((a, x) => a + (trendOf(x) || 0) * x.qty, 0) + slValue();
 function recordHist(){
   if (!col.length) return;
@@ -2208,7 +2286,10 @@ function mvRow(m){
 }
 function renderPf(){
   $('pfVal').textContent = eur(pfValue());
-  { const sv = slValue(); $('pfSplit').textContent = sv ? 'Karten ' + eur(pfValue() - sv) + ' · Sealed ' + eur(sv) : ''; }
+  { const sv = slValue(); let gb = 0, gn = 0, gk = 0;
+    col.forEach(x => { if (x.buy != null){ gb += x.buy * x.qty; gn += (trendOf(x) || 0) * x.qty; gk++; } });
+    try { sealed.forEach(x => { if (x.buy != null){ gb += x.buy * x.qty; gn += (x.price || 0) * x.qty; gk++; } }); } catch {}
+    $('pfSplit').innerHTML = (sv ? esc('Karten ' + eur(pfValue() - sv) + ' · Sealed ' + eur(sv)) : '') + (gk ? (sv ? '<br>' : '') + 'Gewinn seit Kauf (' + gk + ' Posten mit Kaufpreis): <b class="' + sgn(gn - gb) + '">' + esc(eurS(gn - gb)) + (gb ? ' (' + esc(pctS((gn - gb) / gb * 100)) + ')' : '') + '</b>' : ''); }
   [[7, 'pf7'], [30, 'pf30']].forEach(([d, id]) => { const c = pfChange(d); $(id).textContent = c ? eurS(c.d) : '–'; $(id).className = c ? sgn(c.d) : ''; $(id + 'p').textContent = c ? pctS(c.pct) : ''; $(id + 'p').className = c ? sgn(c.d) : ''; });
   document.querySelectorAll('#viewPf [data-r]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.r === pfRange));
   document.querySelectorAll('#viewPf [data-m]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === pfMov));
@@ -2257,7 +2338,7 @@ const slImgOf = x => { const i = x.images || (x.card_info && x.card_info.images)
 /* ---------- Sealed-Katalog (alle versiegelten Produkte aus dem TCGplayer-Katalog, liegt als Datei neben der App) ---------- */
 let slCat = null, slCatP = null, slQT = null, slDeEn = null;
 function loadSlCat(){
-  if (!slCatP) slCatP = fetch('sealed-katalog.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(c => {
+  if (!slCatP) slCatP = fetch(DATA_RAW + 'sealed-katalog.json').then(r => r.ok ? r.json() : Promise.reject()).catch(() => fetch('sealed-katalog.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null)).then(c => {
     if (!c) return null;
     const g = new Map(c.groups.map(x => [x[0], { n: x[1], l: x[2], d: x[3] }]));
     slCat = { v: c.v, items: c.p.map(x => { const gr = g.get(x[2]) || { n: '', l: 'en', d: '' }; return { id: x[0], n: x[1], g: gr.n, l: gr.l, d: gr.d, usd: x[3], k: norm(x[1] + ' ' + gr.n) }; }) };
@@ -2444,12 +2525,13 @@ async function slRefreshOne(x){
   }
   try { const d = await pwFetch('/search?q=' + encodeURIComponent(x.name) + '&limit=20'); const m = (d.results || []).find(y => y.id === x.pw) || (d.results || []).find(y => (y.card_info || {}).name === x.name && (y.card_info || {}).set_name === x.set); if (m){ const p = await slPrice(m); if (p.price != null){ x.price = p.price; x.src = p.src; x.a7 = p.a7 || null; x.a30 = p.a30 || null; x.updated = Date.now(); } } } catch (e) { $('slMsg').textContent = e.message || String(e); }
 }
-$('slRefresh').onclick = async () => {
-  const b = $('slRefresh'); b.disabled = true; let k = 0;
+async function slRefreshAll(quiet){
+  const b = $('slRefresh'); if (b.disabled) return; b.disabled = true; let k = 0;
   for (const x of sealed){ if (x.src !== 'manual'){ b.textContent = 'Aktualisiere … ' + (++k); await slRefreshOne(x); } }
   const pend = sealed.filter(x => x.price == null).length;
-  b.disabled = false; b.textContent = 'Sealed-Preise aktualisieren'; sealedSave(); $('slMsg').textContent = 'Preise aktualisiert (' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ').' + (pend ? ' ' + pend + (pend === 1 ? ' Produkt' : ' Produkte') + ' noch ohne Preis – tippe dort auf „Preis folgt“, um selbst einen Wert einzutragen, oder versuch es später nochmal.' : '');
-};
+  b.disabled = false; b.textContent = 'Sealed-Preise aktualisieren'; sealedSave(); if (!quiet) $('slMsg').textContent = 'Preise aktualisiert (' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ').' + (pend ? ' ' + pend + (pend === 1 ? ' Produkt' : ' Produkte') + ' noch ohne Preis – tippe dort auf „Preis folgt“, um selbst einen Wert einzutragen, oder versuch es später nochmal.' : '');
+}
+$('slRefresh').onclick = () => slRefreshAll(false);
 
 /* ---------- Set-Übersicht: alle Sets mit Logo und Fortschritt ---------- */
 let sIdx = null, sLoading = null;
@@ -2490,21 +2572,47 @@ function setStats(){
   const st = {};
   col.forEach(x => {
     const sid = x.setId || setOf(x.id); if (!sid) return;
-    const o = st[sid] || (st[sid] = { ids: new Set(), sec: new Set(), val: 0, langs: {} });
+    const o = st[sid] || (st[sid] = { ids: new Set(), sec: new Set(), nums: new Set(), val: 0, langs: {} });
+    o.nums.add(numKey(x.num));
     const s0 = sIdx && sIdx.find(y => y.id === sid), n = parseInt(String(x.num || '').replace(/\D/g, ''), 10);
     (s0 && s0.off && /^\d+$/.test(String(x.num || '').replace(/^0+(?=\d)/, '')) && n > s0.off ? o.sec : o.ids).add(x.id);
     o.val += (itemPrice(x) || 0) * x.qty; o.langs[x.lang || 'de'] = (o.langs[x.lang || 'de'] || 0) + x.qty;
   });
   return st;
 }
-let sForeignDone = false;
+let sForeignDone = false, sTcp = null, sFx = 0.92;
+/* Preise aller Karten je Set aus der Wochen-Preisdatei (für „Kosten bis komplett“) */
+function loadSetTcp(){
+  if (sTcp) return;
+  sTcp = {};
+  Promise.all([loadTcp(), getUsdEur()]).then(([d, fx]) => {
+    sFx = fx || 0.92; if (!d || !d.en) return;
+    for (const [k, v] of Object.entries(d.en)){ const i = k.indexOf('|'); const sid = k.slice(0, i); (sTcp[sid] = sTcp[sid] || []).push([k.slice(i + 1), v[0] || v[1] || 0]); }
+    if (!$('viewSets').hidden) renderSets(true);
+  });
+}
+/* fehlende Karten (nur Nummern bis zur Set-Größe, ohne Secret Rares) und ihr Preis */
+function setMissing(x, nums){
+  const list = sTcp && sTcp[x.id]; if (!list || !list.length || !x.off) return null;
+  let cost = 0, n = 0, unk = 0;
+  const seen = new Set();
+  list.forEach(([k, usd]) => { const m = parseInt(k, 10); if (!/^\d+$/.test(k) || m < 1 || m > x.off || seen.has(k)) return; seen.add(k); if (nums && nums.has(k)) return; n++; if (usd) cost += usd * sFx; else unk++; });
+  /* Karten ohne Eintrag in der Preisdatei zählen als fehlend ohne Preis */
+  const missTotal = Math.max(n, x.off - (nums ? [...nums].filter(k => /^\d+$/.test(k) && +k >= 1 && +k <= x.off).length : 0));
+  return { cost, n: missTotal, unk: unk + (missTotal - n) };
+}
 function renderSets(skipForeign){
   if (!sIdx) return;
   if (!skipForeign && !sForeignDone){ sForeignDone = true; addForeignSets(); }
+  loadSetTcp();
   const st = setStats(), mine = $('sMine').checked, q = norm($('sSearch').value), sort = $('sSort').value;
-  let rows = sIdx.map(x => { const o = st[x.id]; const have = o ? o.ids.size : 0; return Object.assign({}, x, { have, sec: o ? o.sec.size : 0, val: o ? o.val : 0, pct: x.off ? Math.min(100, have / x.off * 100) : 0, lang: x.lang || (o ? Object.entries(o.langs).sort((a, b) => b[1] - a[1])[0][0] : lastLang) }); })
+  let rows = sIdx.map(x => { const o = st[x.id]; const have = o ? o.ids.size : 0; const ms = setMissing(x, o && o.nums); return Object.assign({}, x, { have, sec: o ? o.sec.size : 0, val: o ? o.val : 0, pct: x.off ? Math.min(100, have / x.off * 100) : 0, missN: x.off ? Math.max(0, x.off - have) : null, cost: ms ? ms.cost : null, unk: ms ? ms.unk : 0, lang: x.lang || (o ? Object.entries(o.langs).sort((a, b) => b[1] - a[1])[0][0] : lastLang) }); })
     .filter(x => (!mine || x.have || x.sec) && (!q || norm(x.name + ' ' + x.en + ' ' + x.ser).includes(q)));
-  const cmp = sort === 'old' ? (a, b) => a.ord - b.ord : sort === 'prog' ? (a, b) => b.pct - a.pct || b.val - a.val : sort === 'val' ? (a, b) => b.val - a.val : (a, b) => b.ord - a.ord;
+  const INF = 1e12, done0 = x => x.off && x.have >= x.off;
+  const cmp = sort === 'old' ? (a, b) => a.ord - b.ord : sort === 'prog' ? (a, b) => b.pct - a.pct || b.val - a.val : sort === 'val' ? (a, b) => b.val - a.val
+    : sort === 'cost' ? (a, b) => (done0(a) - done0(b)) || ((a.cost ?? INF) - (b.cost ?? INF)) || (a.missN ?? INF) - (b.missN ?? INF)
+    : sort === 'miss' ? (a, b) => (done0(a) - done0(b)) || ((a.missN ?? INF) - (b.missN ?? INF)) || ((a.cost ?? INF) - (b.cost ?? INF))
+    : (a, b) => b.ord - a.ord;
   rows.sort(cmp);
   const mineN = sIdx.filter(x => st[x.id]).length, full = rows.filter(x => x.off && x.have >= x.off).length;
   $('sInfo').textContent = (mine ? rows.length + ' Sets, in denen du Karten hast' : rows.length + ' Sets') + (full ? ' · ' + full + ' komplett' : '') + (mine ? '' : ' · in ' + mineN + ' davon hast du Karten') + '. Tippe auf ein Set, um alle Karten zu sehen.';
@@ -2517,7 +2625,8 @@ function renderSets(skipForeign){
     const done = x.off && x.have >= x.off;
     html += '<button class="srow" data-s="' + esc(x.id) + '" data-l="' + esc(x.lang) + '" aria-label="' + esc(x.name + ': ' + x.have + ' von ' + x.off + ' Karten') + '"><div class="lg">' + lg + '</div><div><b>' + esc(x.name) + '</b>' +
       '<div class="bar3"><i class="' + (done ? 'full' : '') + '" style="width:' + x.pct.toFixed(1) + '%"></i></div>' +
-      '<small><span>' + (done ? '<span class="sdone">✓ komplett</span> · ' : '') + x.have + '/' + (x.off || '?') + (x.sec ? ' +' + x.sec + ' Secret' : '') + ' · ' + Math.round(x.pct) + ' %</span><strong>' + (x.val ? esc(eur(x.val)) : '') + '</strong></small></div></button>';
+      '<small><span>' + (done ? '<span class="sdone">✓ komplett</span> · ' : '') + x.have + '/' + (x.off || '?') + (x.sec ? ' +' + x.sec + ' Secret' : '') + ' · ' + Math.round(x.pct) + ' %</span><strong>' + (x.val ? esc(eur(x.val)) : '') + '</strong></small>' +
+      (!done && x.missN ? '<small class="smiss"><span>fehlen ' + x.missN + '</span><span>' + (x.cost != null ? '≈ ' + esc(eur0(x.cost)) + ' bis komplett' + (x.unk ? ' (' + x.unk + ' ohne Preis)' : '') : sTcp && Object.keys(sTcp).length ? 'Preis unbekannt' : '') + '</span></small>' : '') + '</div></button>';
   });
   $('sList').innerHTML = html || '<p class="empty">' + (mine ? 'Noch keine Karten – scanne deine erste Karte!' : 'Kein Set passt zur Suche.') + '</p>';
 }
@@ -2532,7 +2641,13 @@ $('sSearch').oninput = () => renderSets(true);
 const GOAL_TYPES = [['EX', 'EX', /(^|[ -])EX$/], ['MEGA', 'Mega', /^(M|Mega)[ -].*\b(EX|ex|GX)$/], ['BREAK', 'BREAK', / BREAK$/], ['GX', 'GX', /[ -]GX$/], ['V', 'V', / V$/], ['VMAX', 'VMAX', / VMAX$/], ['VSTAR', 'VSTAR', / VSTAR$/],
   ['ex', 'ex', / ex$/], ['LVX', 'LV.X', /LV\.X$/], ['STAR', 'Star / Prisma', /(★|☆|◇|δ)$|Star$/], ['RAD', 'Radiant', /^Radiant /], ['ALL', 'Alle Karten', /./]];
 let goal = Object.assign({ series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '' }, store.get('pkm-goal', {}));
-let gCards = null, gShow = 'miss', gLimit = 240, gLast = null, gBusy = false, gSeriesSets = {};
+let gCards = null, gShow = 'miss', gLimit = 240, gLast = null, gBusy = false, gSeriesSets = {}, gSerList = null;
+const gSer = () => Array.isArray(goal.series) ? goal.series : [goal.series || 'xy'];
+/* Set-Inhalte 3 Tage im Browser-Speicher halten – die Checkliste lädt dann viel schneller */
+async function apiCached(path, l){
+  const url = API + l + '/' + path;
+  try { const c = await caches.open('xlix-api'); const hit = await c.match(url); if (hit && Date.now() - (+hit.headers.get('x-t') || 0) < 3 * 864e5) return hit.json(); const r = await fetch(url); if (!r.ok) return null; const txt = await r.text(); c.put(url, new Response(txt, { headers: { 'content-type': 'application/json', 'x-t': String(Date.now()) } })).catch(() => {}); return JSON.parse(txt); } catch { return api(path, l); }
+}
 try { localStorage.removeItem('pkm-pcache'); } catch {}
 const pcache = store.get('pkm-pcache2', {});
 const PDAY = 864e5;
@@ -2541,11 +2656,9 @@ async function goalFromAccount(){ try { const d = await fb.db.collection('users'
 const goalMatch = name => goal.types.some(t => { const g = GOAL_TYPES.find(x => x[0] === t); return g && g[2].test(name); }) && (!goal.name || norm(name).includes(norm(goal.name)));
 async function seriesSets(id){ if (!gSeriesSets[id]) gSeriesSets[id] = api('series/' + encodeURIComponent(id), 'en').then(d => (d && d.sets || []).filter(x => !isPocketSet(x.id))).catch(e => { delete gSeriesSets[id]; throw e; }); return gSeriesSets[id]; }
 async function setupGoal(){
-  const sel = $('gSeries');
-  if (sel.options.length < 3){
-    try { const ser = ((await api('series', 'en')) || []).filter(x => x.id !== 'tcgp'); sel.innerHTML = ser.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join(''); } catch { sel.innerHTML = '<option value="xy">XY</option>'; }
-  }
-  sel.value = goal.series;
+  if (!gSerList){ try { gSerList = ((await api('series', 'en')) || []).filter(x => x.id !== 'tcgp').map(x => [x.id, x.name]); } catch { gSerList = [['xy', 'XY']]; } }
+  if (!Array.isArray(goal.series)) goal.series = [goal.series || 'xy'];
+  renderSerChips();
   $('gTypes').innerHTML = GOAL_TYPES.map(t => '<button type="button" data-t="' + t[0] + '" aria-pressed="' + goal.types.includes(t[0]) + '">' + esc(t[1]) + '</button>').join('');
   $('gName').value = goal.name || '';
   $('gLang').innerHTML = LANGS.map(([c, n]) => '<option value="' + c + '">Antippen: + ' + esc(n) + '</option>').join('');
@@ -2553,18 +2666,24 @@ async function setupGoal(){
   await renderGoalSets();
   goalSummary();
 }
+function renderSerChips(){
+  const all = gSerList.length && gSer().length >= gSerList.length;
+  $('gSeries').innerHTML = '<button type="button" data-s="*" aria-pressed="' + all + '">Alle</button>' + gSerList.slice().reverse().map(([id, n]) => '<button type="button" data-s="' + esc(id) + '" aria-pressed="' + gSer().includes(id) + '">' + esc(n) + '</button>').join('');
+}
 async function renderGoalSets(){
   $('gSets').innerHTML = '<span class="small">Lade Sets …</span>';
   try {
-    const sets = await seriesSets(goal.series);
-    $('gSets').innerHTML = sets.map(x => '<label><input type="checkbox" value="' + esc(x.id) + '"' + (goal.off.includes(x.id) ? '' : ' checked') + '> ' + esc(x.name) + '</label>').join('');
+    const sers = gSer(), lists = await Promise.all(sers.map(id => seriesSets(id).catch(() => [])));
+    const sets = lists.flat();
+    $('gSets').innerHTML = sers.map((id, i) => (sers.length > 1 ? '<h4>' + esc((gSerList.find(x => x[0] === id) || [, id])[1]) + '</h4>' : '') + lists[i].map(x => '<label><input type="checkbox" value="' + esc(x.id) + '"' + (goal.off.includes(x.id) ? '' : ' checked') + '> ' + esc(x.name) + '</label>').join('')).join('');
     $('gSetsSum').textContent = 'Sets auswählen (' + sets.filter(x => !goal.off.includes(x.id)).length + ' von ' + sets.length + ')';
   } catch (e) { $('gSets').innerHTML = '<span class="small err">Sets konnten nicht geladen werden.</span>'; }
 }
 function goalSummary(){
-  const sel = $('gSeries'), sn = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : goal.series;
+  const sers = gSer(), nm = id => ((gSerList || []).find(x => x[0] === id) || [, id])[1];
+  const sn = gSerList && sers.length >= gSerList.length ? 'Alle Ären' : sers.length > 3 ? sers.length + ' Ären' : sers.map(nm).join(', ');
   const tn = goal.types.map(t => (GOAL_TYPES.find(x => x[0] === t) || [, t])[1]).join(', ');
-  $('gSum').textContent = sn + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '');
+  $('gSum').textContent = (sn || 'keine Ära') + ' · ' + (tn || 'keine Typen') + (goal.name ? ' · „' + goal.name + '“' : '');
 }
 async function openGoal(){
   await setupGoal();
@@ -2594,11 +2713,11 @@ let gAuto = null;
 function goalAutoNext(min){
   clearTimeout(gAuto); gAuto = null;
   if (!gCards || !pwOn()) return '';
-  const left = gCards.filter(g => g.price == null && (g.src === 'amb' || !pcache[g.id] || pcache[g.id][2] !== 'none')).length;
+  const left = gCards.filter(g => (g.price == null || g.src === 'tcp') && (g.src === 'amb' || g.amb || !pcache[g.id] || pcache[g.id][2] !== 'none')).length;
   if (!left) return '';
   gAuto = setTimeout(() => loadGoal(true), min * 60000);
   const at = new Date(Date.now() + min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  return ' Die App holt die restlichen ' + left + ' Preise automatisch nach – nächste Runde um ' + at + ' Uhr (solange die App offen ist, auf jedem Gerät).';
+  return ' Die App holt für ' + left + ' Karten den Cardmarket-Preis automatisch nach – nächste Runde um ' + at + ' Uhr (solange die App offen ist, auf jedem Gerät).';
 }
 async function loadGoal(auto){
   if (gBusy) return; gBusy = true;
@@ -2607,8 +2726,10 @@ async function loadGoal(auto){
   if (!auto){ $('gSetup').open = false; goalSummary(); $('gMsg').textContent = 'Lade Sets …'; $('gGrid').innerHTML = ''; }
   try {
     if (!goal.types.length) throw new Error('Bitte mindestens einen Kartentyp wählen.');
-    const sets = (await seriesSets(goal.series)).filter(x => !goal.off.includes(x.id));
-    const det = await Promise.all(sets.map(x => api('sets/' + encodeURIComponent(x.id), 'en').catch(() => null)));
+    if (!gSer().length) throw new Error('Bitte mindestens eine Ära wählen.');
+    const sets = (await Promise.all(gSer().map(id => seriesSets(id).catch(() => [])))).flat().filter(x => !goal.off.includes(x.id));
+    if (!auto) $('gMsg').textContent = 'Lade ' + sets.length + ' Sets …';
+    const det = await Promise.all(sets.map(x => apiCached('sets/' + encodeURIComponent(x.id), 'en').catch(() => null)));
     const list = [];
     det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name)) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
     if (!list.length) throw new Error('Keine Karten gefunden – andere Typen oder Sets wählen.');
@@ -2617,6 +2738,9 @@ async function loadGoal(auto){
     const now = Date.now(), need = [];
     list.forEach(g => { const pc = pcache[g.id]; if (pc && now - pc[1] < (pc[2] === 'pw' ? 7 : 1) * PDAY){ g.price = pc[0]; g.src = pc[2]; g.pid = pc[3] || null; } else need.push(g); });
     let done = 0; const full = {};
+    /* sehr große Listen (z. B. alle Ären, alle Karten): keine Einzelabfragen, nur Wochen-Preisdatei – sonst dauert es Minuten */
+    const huge = need.length > 700;
+    if (huge){ need.length = 0; $('gMsg').textContent = list.length + ' Karten – nutze die wöchentlichen TCGplayer-Richtpreise (Cardmarket-Preise nur bei kleineren Listen).'; }
     await mapLimit(need, 10, async g => {
       try { const c = await api('cards/' + encodeURIComponent(g.id), 'en'); if (c){ full[g.id] = c; g.pid = (c.pricing && c.pricing.cardmarket && c.pricing.cardmarket.idProduct) || null; const pr = priceOfCard(c); if (pr != null){ g.price = pr; g.src = 'cm'; pcache[g.id] = [pr, now, 'cm', g.pid]; } if (!g.img && safeImg(c.image)) g.img = c.image; } } catch {}
       if (++done % 20 === 0 || done === need.length){ $('gMsg').textContent = 'Lade Preise … ' + done + '/' + need.length; renderGoal(); }
@@ -2626,10 +2750,13 @@ async function loadGoal(auto){
     list.forEach(g => { if (g.pid){ const k = g.setId + '|' + g.pid; (byProd[k] = byProd[k] || []).push(g.id); } if (SPECIAL_RE.test(g.name)){ const k = g.setId + '|' + norm(g.name); (byName[k] = byName[k] || []).push(g.id); } });
     const amb = new Set(Object.values(byProd).concat(Object.values(byName)).filter(a => a.length > 1).flat());
     list.forEach(g => { if (amb.has(g.id)){ const pc = pcache[g.id]; if (pc && pc[2] === 'pw' && now - pc[1] < 7 * PDAY){ g.price = pc[0]; g.src = 'pw'; } else { g.price = null; g.src = 'amb'; delete pcache[g.id]; } } });
+    /* sofort: TCGplayer-Richtpreis aus der Wochendatei für alles ohne Cardmarket-Preis */
+    const tcpd = await loadTcp();
+    if (tcpd){ const fx = await getUsdEur(); list.forEach(g => { if (g.price != null) return; const v = tcpd.en[g.setId + '|' + numKey(g.localId)]; if (v && (v[0] || v[1])){ g.amb = g.src === 'amb'; g.price = Math.round((v[0] || v[1]) * fx * 100) / 100; g.src = 'tcp'; } }); }
     pcacheSave(); renderGoal();
-    const noP = list.filter(g => g.price == null && (!pcache[g.id] || pcache[g.id][2] !== 'none' || now - pcache[g.id][1] > 7 * PDAY));
+    const noP = list.filter(g => (g.price == null || g.src === 'tcp') && (!pcache[g.id] || pcache[g.id][2] !== 'none' || now - pcache[g.id][1] > 7 * PDAY));
     if (noP.length && pwOn()){
-      noP.sort((a, b) => (b.src === 'amb') - (a.src === 'amb'));
+      noP.sort((a, b) => ((b.src === 'amb' || b.amb) - (a.src === 'amb' || a.amb)) || ((a.price == null) - (b.price == null)) * -1);
       const batch = noP.slice(0, 25); let k = 0;
       for (const g of batch){
         $('gMsg').textContent = 'Hole fehlende Preise über PokéWallet … ' + (++k) + '/' + batch.length + (noP.length > batch.length ? ' (Rest beim nächsten Laden – Abfragelimit)' : '');
@@ -2673,12 +2800,18 @@ function renderGoal(){
     const q = owned(c);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
       (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') +
-      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small><span class="pr">' + (c.price != null ? eur(c.price) : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
+      '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small><span class="pr">' + (c.price != null ? eur(c.price) + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
 }
 $('gTypes').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = b.dataset.t; goal.types = goal.types.includes(t) ? goal.types.filter(x => x !== t) : goal.types.concat(t); b.setAttribute('aria-pressed', goal.types.includes(t)); goalSummary(); });
-$('gSeries').onchange = async () => { goal.series = $('gSeries').value; goal.off = []; goalSummary(); await renderGoalSets(); };
+$('gSeries').addEventListener('click', async e => {
+  const b = e.target.closest('[data-s]'); if (!b || !gSerList) return;
+  const id = b.dataset.s, cur = gSer();
+  if (id === '*') goal.series = cur.length >= gSerList.length ? ['xy'] : gSerList.map(x => x[0]);
+  else goal.series = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat(id);
+  renderSerChips(); goalSummary(); await renderGoalSets();
+});
 $('gSets').addEventListener('change', e => { const i = e.target; if (!i.value) return; goal.off = i.checked ? goal.off.filter(x => x !== i.value) : goal.off.concat(i.value); renderGoalSets(); });
 $('gName').oninput = () => { goal.name = $('gName').value.trim(); goalSummary(); };
 $('gLoad').onclick = () => { goal.name = $('gName').value.trim(); goalSave(); gCards = null; gLimit = 240; loadGoal(); };
@@ -2857,9 +2990,18 @@ $('accReset').onclick = () => authDo('reset');
 $('accLogout').onclick = async () => {
   if (!fb) return;
   if (fbUnsub){ fbUnsub(); fbUnsub = null; }
+  clearTimeout(slTimer); clearTimeout(histTimer); clearTimeout(pcTimer); clearTimeout(gAuto);
   await fb.auth.signOut();
-  col = []; synced = new Map(); store.set(KEY, col); updHeader(); renderCol();
-  setSync('Abgemeldet. Deine Sammlung bleibt in deinem Konto gespeichert.');
+  /* alles Persönliche von diesem Gerät entfernen – es liegt sicher im Konto und kommt beim nächsten Anmelden zurück */
+  col = []; synced = new Map(); store.set(KEY, col);
+  sealed = []; store.set('pkm-sealed', sealed);
+  hist = {}; store.set(HKEY, hist);
+  goal = { series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '' }; store.set('pkm-goal', goal); try { localStorage.removeItem('pkm-goal-set'); } catch {} gCards = null;
+  pw = { key: '' }; store.set('pkm-pw', pw); /* der Claude-Schlüssel bleibt auf dem Gerät (er liegt nicht im Konto) – löschen über „Schlüssel löschen“ */
+  try { aiUi(); pwUi(); } catch {}
+  $('gGrid').innerHTML = ''; $('gStats').hidden = true; $('gCtl').hidden = true; $('gMsg').textContent = '';
+  updHeader(); renderCol(); renderSealed(); if (!$('viewPf').hidden) renderPf(); if (!$('viewSets').hidden) renderSets(true);
+  setSync('Abgemeldet. Deine Sammlung und Sealed-Produkte bleiben in deinem Konto gespeichert und kommen beim Anmelden zurück. Dein Claude-Schlüssel bleibt auf diesem Gerät (löschen unter KI-Erkennung).');
 };
 $('accCfgSave').onclick = () => {
   const t = $('accCfg').value;
