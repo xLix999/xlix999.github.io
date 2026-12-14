@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.39 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.40 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.39</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.40</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -599,7 +599,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <select id="aiModel">
       <option value="gauto">Automatisch – erst Gemini (gratis), Claude nur wenn nötig</option>
       <option value="gemini">Nur Gemini (kostenlos)</option>
-      <option value="auto">Nur Claude – Haiku, Sonnet nur wenn nichts gefunden</option>
+      <option value="claude">Nur Claude – Haiku, Sonnet nur wenn nichts gefunden</option>
       <option value="haiku">Nur Haiku 5.5 (am günstigsten)</option>
       <option value="sonnet">Nur Sonnet 5.5 (am genauesten)</option>
     </select>
@@ -617,7 +617,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.39</p>
+    <p class="small">xLixDex Version 3.40</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -1458,8 +1458,10 @@ const claudeOn = () => !!(ai && ai.key);
 const geminiOn = () => !!(typeof cfw !== 'undefined' && cfw && cfw.url && cfw.gemini);
 function aiOn(){ return claudeOn() || geminiOn(); }
 /* Reihenfolge der KI-Anbieter für einen Scan – nur, was eingerichtet ist */
+// „auto“ (alter Standard) = automatisch: mit Gemini erst Gemini, sonst Claude
+function aiMode(){ const m = ai.model; return (!m || m === 'auto') ? (geminiOn() ? 'gauto' : 'claude') : m; }
 function aiOrder(){
-  const m = ai.model || (geminiOn() ? 'gauto' : 'auto');
+  const m = aiMode();
   const want = m === 'gemini' ? ['gemini'] : m === 'gauto' ? ['gemini', 'haiku'] : m === 'haiku' ? ['haiku'] : m === 'sonnet' ? ['sonnet'] : ['haiku', 'sonnet'];
   let o = want.filter(x => x === 'gemini' ? geminiOn() : claudeOn());
   if (!o.length) o = geminiOn() ? ['gemini'] : claudeOn() ? ['haiku'] : [];
@@ -1497,7 +1499,7 @@ function aiUi(){
   $('modeLine').textContent = aiOn() ? 'Erkennung: KI (' + nm + ') aktiv' : 'Erkennung: einfache Texterkennung – für asiatische Karten und schwierige Fälle im Menü (☰) die KI-Erkennung einrichten';
   $('aiState').textContent = aiOn() ? (o[0] === 'gemini' ? 'Gemini (gratis)' : 'Claude') : 'aus';
   $('aiState').className = 'aistate' + (aiOn() ? ' on' : '');
-  $('aiModel').value = ai.model || (geminiOn() ? 'gauto' : 'auto');
+  $('aiModel').value = aiMode();
   $('aiKey').value = ''; $('aiKey').placeholder = claudeOn() ? 'Gespeichert: …' + ai.key.slice(-4) : 'sk-ant-… (optional, wenn Gemini eingerichtet ist)';
   $('aiDel').hidden = !claudeOn();
   aiCostUi();

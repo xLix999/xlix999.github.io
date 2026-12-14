@@ -364,7 +364,8 @@ def test_checkliste_mit_asiatischen_karten(page):
     assert page.errors == []
 
 
-def test_scan_mit_gemini_kostenlos(page, tmp_path):
+@pytest.mark.parametrize("alt_ai", [None, {"key": "sk-ant-test", "model": "auto"}])
+def test_scan_mit_gemini_kostenlos(page, tmp_path, alt_ai):
     from PIL import Image
     img = tmp_path / 'karte.jpg'
     Image.new('RGB', (630, 880), (180, 180, 180)).save(img)
@@ -385,7 +386,9 @@ def test_scan_mit_gemini_kostenlos(page, tmp_path):
         r.fulfill(status=500, headers=h, body='{}')
     page.route('https://x.t.workers.dev/**', worker)
     page.route('https://api.anthropic.com/**', claude)
-    open_app(page, None, {"pkm-cfw": {"url": "https://x.t.workers.dev"}})
+    ls = {"pkm-cfw": {"url": "https://x.t.workers.dev"}}
+    if alt_ai: ls["pkm-ai"] = alt_ai  # alter Standard „auto“ mit Claude-Schlüssel → trotzdem erst Gemini
+    open_app(page, None, ls)
     page.wait_for_timeout(1500)
     assert 'Gemini' in page.inner_text('#modeLine')
     page.check('#autoAdd')

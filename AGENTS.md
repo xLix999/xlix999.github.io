@@ -59,7 +59,7 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
 - **GitHub-Secret** `FIREBASE_SA` (Firebase-Dienstkonto mit Rolle „Cloud Datastore-Nutzer“) für `tageswert.py`.
 - **KI-Erkennung**: Standard ist **Gemini** (`gemini-3.8-flash`, Gratis-Stufe aus Google AI Studio) über die Weiterleitung `/gemini` – für Scan, Binder-Seite und Namensübersetzung (`aiOrder`/`aiAsk`/`gemini`).
   Bei Überlastung (503) bis zu 3 Wiederholungen; bei 429/5xx springt Claude Haiku ein, falls ein Claude-Schlüssel auf dem Gerät gespeichert ist (`pkm-ai`, nicht im Konto) und nicht „Nur Gemini“ gewählt ist.
-  Modi in Menü → KI: `gauto` (erst Gemini), `gemini`, `auto` (Claude Haiku→Sonnet), `haiku`, `sonnet`. Binder-Seite: ein Aufruf für bis zu 9 Karten (`AI_MULTI_PROMPT`).
+  Modi in Menü → KI: `gauto` (erst Gemini), `gemini`, `claude` (Haiku→Sonnet); alter Wert `auto` = automatisch (`aiMode`), `haiku`, `sonnet`. Binder-Seite: ein Aufruf für bis zu 9 Karten (`AI_MULTI_PROMPT`).
 - **Cardmarket**: offizielle Schnittstelle nimmt keine neuen Nutzer an, Seiten blocken Automatik → nur Links und Text-Fehllisten.
   Wants-Liste „Deck-Liste hinzufügen“ versteht `1 <englischer Name> <Fähigkeiten/Attacken> (<Set>)`, max. 150 Einträge pro Liste.
 
