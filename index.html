@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.33 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.34 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -17,18 +17,35 @@
 <meta name="color-scheme" content="light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<script>
+(function(){ try { var t = JSON.parse(localStorage.getItem('pkm-theme') || '{}'), d = document.documentElement;
+  if (t.acc && t.acc !== 'pokemon') d.setAttribute('data-acc', t.acc);
+  var dark = t.mode === 'dark' || (t.mode !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  if (dark) d.setAttribute('data-dark', ''); } catch (e) {} })();
+</script>
 <style>
+:root[data-acc=glurak]{--blue:#d9480f;--blue2:#a83a0c;--yel:#ffd43b}
+:root[data-acc=bisaflor]{--blue:#2b8a3e;--blue2:#1f6b2f;--yel:#ffd43b}
+:root[data-acc=gengar]{--blue:#6741d9;--blue2:#5232b5;--yel:#ffcb05}
+:root[data-acc=lapras]{--blue:#0c8599;--blue2:#086a7a;--yel:#ffe066}
+:root[data-acc=pikachu]{--blue:#343a40;--blue2:#212529;--yel:#ffd60a}
 :root{color-scheme:light;--bg:#f4f7fb;--card:#fff;--line:#dfe7f1;--ink:#1c2a3a;--mute:#5b6b7d;--blue:#2a75bb;--blue2:#1f5a91;--red:#c62828;--red2:#a61d1d;--yel:#ffcb05;--ok:#1f9d55}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit;font-size:16px;color:inherit}
+:root[data-dark]{color-scheme:dark;--bg:#0f141b;--card:#18212c;--line:#2b3746;--ink:#e7eef6;--mute:#9cabbc;--blue2:#8cc0f0}
+:root[data-dark][data-acc=glurak]{--blue2:#ff9a6c}
+:root[data-dark][data-acc=bisaflor]{--blue2:#74d68a}
+:root[data-dark][data-acc=gengar]{--blue2:#b69cff}
+:root[data-dark][data-acc=lapras]{--blue2:#66d9e8}
+:root[data-dark][data-acc=pikachu]{--blue2:#ffd60a;--blue:#2b3139}
 button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:600;background:var(--card);border:1px solid var(--line)}
 button.pri{background:var(--blue);color:#fff;border-color:var(--blue)}
 button.yel{background:var(--yel);color:#3b2a00;border-color:var(--yel)}
 button:disabled{opacity:.5}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--blue2);outline-offset:2px}
-input,select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 12px;width:100%}
+input,select,textarea{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;width:100%}
 a{color:var(--blue2)}
 .wrap{max-width:860px;margin:0 auto;padding:0 16px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -41,6 +58,8 @@ header{background:var(--blue);color:#fff;padding:14px 0 0;position:sticky;top:0;
 header .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .val{background:var(--yel);color:#3b2a00;border-radius:999px;padding:6px 14px;font-weight:600;white-space:nowrap}
+.hdr-r{display:flex;align-items:center;gap:8px}
+.menubtn{width:40px;min-height:40px;height:40px;padding:0;border-radius:999px;background:rgba(0,0,0,.2);border:0;color:#fff;display:flex;align-items:center;justify-content:center}
 .tabs{display:flex;gap:2px;margin-top:12px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{background:transparent;border:0;color:#fff;border-radius:12px 12px 0 0;opacity:.85;flex:1 0 auto;white-space:nowrap;padding:0 10px;font-size:14px}
@@ -49,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.33</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.34</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -135,42 +154,6 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <p class="status" id="status" aria-live="polite"></p>
   <p class="small" id="modeLine"></p>
-  <details class="ai" id="aiBox">
-    <summary>KI-Erkennung (Claude): <span id="aiState" class="aistate">aus</span></summary>
-    <p>Mit KI liest Claude das Foto der Karte – Name, Nummer, Sprache und Reverse-Holo – deutlich zuverlässiger als die einfache Texterkennung. Den Preis holt die Seite danach wie gewohnt aus den Cardmarket-Daten.</p>
-    <p>Du brauchst dafür einen eigenen API-Schlüssel von <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Guthaben aufladen, Schlüssel unter „API Keys“ erstellen). Der Schlüssel wird nur an Anthropic gesendet. Er bleibt <b>nur auf diesem Gerät</b> und wird nicht im Konto gespeichert – auf einem neuen Gerät gibst du ihn einmal neu ein (Schlüssel gut aufheben, z. B. im Passwort-Manager).</p>
-    <p class="small">Tipp zur Sicherheit: Setze in der Claude-Console unter <a href="https://platform.claude.com/spending/spend-limits" target="_blank" rel="noopener">Ausgabenlimits</a> ein Monatslimit, z. B. 5 $. Dann kann nie mehr verbraucht werden.</p>
-    <label for="aiKey">API-Schlüssel</label>
-    <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
-    <label for="aiModel">Modell</label>
-    <select id="aiModel">
-      <option value="auto">Automatisch – Haiku, Sonnet nur wenn nichts gefunden</option>
-      <option value="haiku">Nur Haiku 5.5 (am günstigsten)</option>
-      <option value="sonnet">Nur Sonnet 5.5 (am genauesten)</option>
-    </select>
-    <div class="acts"><button class="pri" id="aiSave">Speichern &amp; testen</button><button id="aiDel" hidden>Schlüssel löschen</button></div>
-    <p class="small" id="aiMsg" aria-live="polite"></p>
-    <p class="small" id="aiCost"></p>
-    <p class="small">Richtwert: Haiku ≈ 0,03 Cent pro Karte, Sonnet ≈ 0,5–0,8 Cent pro Karte.</p>
-  </details>
-  <details class="ai" id="pwBox">
-    <summary>Zweite Preisquelle (PokéWallet): <span id="pwState" class="aistate">aus</span></summary>
-    <p>Hat die Hauptdatenbank für eine Karte keinen Cardmarket-Preis (z. B. manche alten Karten oder Mega-EX), fragt die Seite automatisch bei PokéWallet nach. Kostenlos bis 1.000 Abfragen am Tag – es wird nur bei fehlenden Preisen gefragt.</p>
-    <p>Kostenlosen Schlüssel auf <a href="https://pokewallet.io" target="_blank" rel="noopener">pokewallet.io</a> erstellen („Get a free API key“). Bist du angemeldet, wird er auch in deinem Konto gespeichert.</p>
-    <label for="pwKey">PokéWallet-Schlüssel</label>
-    <input id="pwKey" type="password" autocomplete="off" placeholder="pk_live_…">
-    <div class="acts"><button class="pri" id="pwSave">Speichern &amp; testen</button><button id="pwDel" hidden>Schlüssel löschen</button></div>
-    <p class="small" id="pwMsg" aria-live="polite"></p>
-  </details>
-  <details class="ai" id="cfBox">
-    <summary>Preise nach Zustand: <span id="cfState" class="aistate">aus</span></summary>
-    <p>Karten mit Zustand unter NM (z. B. EX, LP) bekommen einen passenden Abschlag: Cardmarket-Preis × Verhältnis dieses Zustands zu Near Mint bei TCGplayer – für jede Karte einzeln. Die Abfrage läuft über deine eigene Cloudflare-Weiterleitung, dort liegt auch der PokemonPriceTracker-Schlüssel.</p>
-    <p>Ohne Weiterleitung gelten feste Abschläge: EX 85 %, GD 70 %, LP 60 %, PL 45 %, PO 25 %.</p>
-    <label for="cfUrl">Adresse deiner Weiterleitung</label>
-    <input id="cfUrl" type="url" autocomplete="off" placeholder="https://xlixdex.….workers.dev">
-    <div class="acts"><button class="pri" id="cfSave">Speichern &amp; testen</button><button id="cfDel" hidden>Entfernen</button></div>
-    <p class="small" id="cfMsg" aria-live="polite"></p>
-  </details>
   <form class="manual" id="manual">
     <input id="q" placeholder="Name oder Nummer, z. B. Glurak 4/102" autocomplete="off" enterkeyhint="search">
     <button type="submit">Suchen</button>
@@ -263,30 +246,6 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <main id="viewCol" class="wrap" hidden>
   <div class="seg colsw" role="group" aria-label="Karten oder Sealed"><button data-cs="col" aria-pressed="true">Karten</button><button data-cs="sealed" aria-pressed="false">Sealed</button></div>
-  <details class="ai acc" id="accBox">
-    <summary>Konto: <span id="accState" class="aistate">nicht eingerichtet</span></summary>
-    <div id="accSetup">
-      <p>Mit einem Konto wird deine Sammlung online gespeichert und ist auf allen Geräten gleich. Dafür muss einmalig der Online-Speicher (Firebase) eingerichtet werden.</p>
-      <label for="accCfg">Firebase-Konfiguration einfügen</label>
-      <textarea id="accCfg" rows="5" placeholder="const firebaseConfig = { apiKey: ..., authDomain: ..., projectId: ..., ... };"></textarea>
-      <div class="acts"><button class="pri" id="accCfgSave">Speichern</button></div>
-    </div>
-    <div id="accOut" hidden>
-      <p>Melde dich an oder erstelle ein Konto – deine Sammlung wird dann online gespeichert und auf allen Geräten abgeglichen. Karten, die schon auf diesem Gerät sind, werden übernommen.</p>
-      <label for="accEmail">E-Mail</label>
-      <input id="accEmail" type="email" autocomplete="email" inputmode="email">
-      <label for="accPw">Passwort (mind. 6 Zeichen)</label>
-      <input id="accPw" type="password" autocomplete="current-password">
-      <div class="acts"><button class="pri" id="accLogin">Anmelden</button><button id="accNew">Konto erstellen</button></div>
-      <div class="acts" style="margin-top:8px"><button id="accReset">Passwort vergessen</button></div>
-    </div>
-    <div id="accIn" hidden>
-      <p>Angemeldet als <b id="accMail"></b>. Jede Änderung wird automatisch online gespeichert.</p>
-      <div class="acts"><button id="accLogout">Abmelden</button></div>
-    </div>
-    <p class="small" id="accMsg" aria-live="polite"></p>
-    <p class="small" id="accSync" aria-live="polite"></p>
-  </details>
   <div class="sum">
     <div class="big"><span>Gesamtwert</span><strong id="sVal">0 €</strong></div>
     <div><span>Karten</span><strong id="sCnt">0</strong></div>
@@ -310,17 +269,11 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   </div>
   <div class="tools">
     <button class="pri" id="btnRefresh">Preise aktualisieren</button>
-    <button id="btnCsv">Als CSV exportieren</button>
-    <button id="btnBackup">Backup speichern</button>
-    <label class="toggle" for="restore" role="button" tabindex="0" id="restoreLbl">Backup laden</label>
-    <input type="file" id="restore" accept="application/json,.json" hidden>
   </div>
   <p class="status" id="colStatus" aria-live="polite"></p>
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.33</p>
-  <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
 <style>
@@ -456,7 +409,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .sladd .row2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .slres{display:grid;gap:8px;margin-top:8px;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
 .slres .sl{display:block;text-align:left;font-weight:400;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px;min-height:0;width:100%}
-.slres .sl .ph{aspect-ratio:1;border-radius:8px;background:#fff;display:grid;place-items:center;overflow:hidden;font-size:12px;font-weight:800;color:var(--mute)}
+.slres .sl .ph{aspect-ratio:1;border-radius:8px;background:var(--card);display:grid;place-items:center;overflow:hidden;font-size:12px;font-weight:800;color:var(--mute)}
 .slres .sl .ph img{width:100%;height:100%;object-fit:contain}
 .slres .sl b{display:block;font-size:14px;line-height:1.2;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .slres .sl small{display:block;color:var(--mute);font-size:12px}
@@ -553,7 +506,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .setview #svSum{font-weight:700;color:var(--blue2);font-size:14px}
 .setview .cand .pr{display:block;font-weight:700;color:var(--ink);font-size:14px}
 .cand .cmb.busy{opacity:.5}
-.cand .cmb{position:absolute;top:10px;left:10px;background:rgba(255,255,255,.92);border-radius:999px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--blue2);box-shadow:0 1px 2px rgba(0,0,0,.18);cursor:pointer}
+.cand .cmb{position:absolute;top:10px;left:10px;background:var(--card);border-radius:999px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--blue2);box-shadow:0 1px 2px rgba(0,0,0,.18);cursor:pointer}
 .setview .cand .pr.us{color:var(--mute);font-weight:600}
 .setview .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 .setview .cand{position:relative}
@@ -575,6 +528,109 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <div class="grid" id="svGrid"></div>
   </div>
 </div>
+<div class="setview menu" id="menu" hidden role="dialog" aria-modal="true" aria-labelledby="menuT">
+  <div class="top"><div class="wrap">
+    <button id="menuClose" aria-label="Menü schließen">← Zurück</button>
+    <div><h2 id="menuT">Menü</h2><div class="prog" id="menuSub"></div></div>
+  </div></div>
+  <div class="wrap mbody">
+    <h3 class="mh">Profil</h3>
+  <details class="ai acc" id="accBox" open>
+    <summary>Konto: <span id="accState" class="aistate">nicht eingerichtet</span></summary>
+    <div id="accSetup">
+      <p>Mit einem Konto wird deine Sammlung online gespeichert und ist auf allen Geräten gleich. Dafür muss einmalig der Online-Speicher (Firebase) eingerichtet werden.</p>
+      <label for="accCfg">Firebase-Konfiguration einfügen</label>
+      <textarea id="accCfg" rows="5" placeholder="const firebaseConfig = { apiKey: ..., authDomain: ..., projectId: ..., ... };"></textarea>
+      <div class="acts"><button class="pri" id="accCfgSave">Speichern</button></div>
+    </div>
+    <div id="accOut" hidden>
+      <p>Melde dich an oder erstelle ein Konto – deine Sammlung wird dann online gespeichert und auf allen Geräten abgeglichen. Karten, die schon auf diesem Gerät sind, werden übernommen.</p>
+      <label for="accEmail">E-Mail</label>
+      <input id="accEmail" type="email" autocomplete="email" inputmode="email">
+      <label for="accPw">Passwort (mind. 6 Zeichen)</label>
+      <input id="accPw" type="password" autocomplete="current-password">
+      <div class="acts"><button class="pri" id="accLogin">Anmelden</button><button id="accNew">Konto erstellen</button></div>
+      <div class="acts" style="margin-top:8px"><button id="accReset">Passwort vergessen</button></div>
+    </div>
+    <div id="accIn" hidden>
+      <p>Angemeldet als <b id="accMail"></b>. Jede Änderung wird automatisch online gespeichert.</p>
+      <div class="acts"><button id="accLogout">Abmelden</button></div>
+    </div>
+    <p class="small" id="accMsg" aria-live="polite"></p>
+    <p class="small" id="accSync" aria-live="polite"></p>
+  </details>
+    <h3 class="mh">Darstellung</h3>
+    <div class="ai">
+      <span class="lbl">Modus</span>
+      <div class="seg" id="thMode" role="group" aria-label="Hell oder dunkel"><button data-m="auto">Auto</button><button data-m="light">Hell</button><button data-m="dark">Dunkel</button></div>
+      <span class="lbl">Farbe</span>
+      <div class="thacc" id="thAcc" role="group" aria-label="Farbthema"></div>
+    </div>
+    <h3 class="mh">Preise &amp; Quellen</h3>
+  <details class="ai" id="pwBox">
+    <summary>Zweite Preisquelle (PokéWallet): <span id="pwState" class="aistate">aus</span></summary>
+    <p>Hat die Hauptdatenbank für eine Karte keinen Cardmarket-Preis (z. B. manche alten Karten oder Mega-EX), fragt die Seite automatisch bei PokéWallet nach. Kostenlos bis 1.000 Abfragen am Tag – es wird nur bei fehlenden Preisen gefragt.</p>
+    <p>Kostenlosen Schlüssel auf <a href="https://pokewallet.io" target="_blank" rel="noopener">pokewallet.io</a> erstellen („Get a free API key“). Bist du angemeldet, wird er auch in deinem Konto gespeichert.</p>
+    <label for="pwKey">PokéWallet-Schlüssel</label>
+    <input id="pwKey" type="password" autocomplete="off" placeholder="pk_live_…">
+    <div class="acts"><button class="pri" id="pwSave">Speichern &amp; testen</button><button id="pwDel" hidden>Schlüssel löschen</button></div>
+    <p class="small" id="pwMsg" aria-live="polite"></p>
+  </details>
+  <details class="ai" id="cfBox">
+    <summary>Preise nach Zustand: <span id="cfState" class="aistate">aus</span></summary>
+    <p>Karten mit Zustand unter NM (z. B. EX, LP) bekommen einen passenden Abschlag: Cardmarket-Preis × Verhältnis dieses Zustands zu Near Mint bei TCGplayer – für jede Karte einzeln. Die Abfrage läuft über deine eigene Cloudflare-Weiterleitung, dort liegt auch der PokemonPriceTracker-Schlüssel.</p>
+    <p>Ohne Weiterleitung gelten feste Abschläge: EX 85 %, GD 70 %, LP 60 %, PL 45 %, PO 25 %.</p>
+    <label for="cfUrl">Adresse deiner Weiterleitung</label>
+    <input id="cfUrl" type="url" autocomplete="off" placeholder="https://xlixdex.….workers.dev">
+    <div class="acts"><button class="pri" id="cfSave">Speichern &amp; testen</button><button id="cfDel" hidden>Entfernen</button></div>
+    <p class="small" id="cfMsg" aria-live="polite"></p>
+  </details>
+    <h3 class="mh">KI-Erkennung</h3>
+  <details class="ai" id="aiBox">
+    <summary>KI-Erkennung (Claude): <span id="aiState" class="aistate">aus</span></summary>
+    <p>Mit KI liest Claude das Foto der Karte – Name, Nummer, Sprache und Reverse-Holo – deutlich zuverlässiger als die einfache Texterkennung. Den Preis holt die Seite danach wie gewohnt aus den Cardmarket-Daten.</p>
+    <p>Du brauchst dafür einen eigenen API-Schlüssel von <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> (Guthaben aufladen, Schlüssel unter „API Keys“ erstellen). Der Schlüssel wird nur an Anthropic gesendet. Er bleibt <b>nur auf diesem Gerät</b> und wird nicht im Konto gespeichert – auf einem neuen Gerät gibst du ihn einmal neu ein (Schlüssel gut aufheben, z. B. im Passwort-Manager).</p>
+    <p class="small">Tipp zur Sicherheit: Setze in der Claude-Console unter <a href="https://platform.claude.com/spending/spend-limits" target="_blank" rel="noopener">Ausgabenlimits</a> ein Monatslimit, z. B. 5 $. Dann kann nie mehr verbraucht werden.</p>
+    <label for="aiKey">API-Schlüssel</label>
+    <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
+    <label for="aiModel">Modell</label>
+    <select id="aiModel">
+      <option value="auto">Automatisch – Haiku, Sonnet nur wenn nichts gefunden</option>
+      <option value="haiku">Nur Haiku 5.5 (am günstigsten)</option>
+      <option value="sonnet">Nur Sonnet 5.5 (am genauesten)</option>
+    </select>
+    <div class="acts"><button class="pri" id="aiSave">Speichern &amp; testen</button><button id="aiDel" hidden>Schlüssel löschen</button></div>
+    <p class="small" id="aiMsg" aria-live="polite"></p>
+    <p class="small" id="aiCost"></p>
+    <p class="small">Richtwert: Haiku ≈ 0,03 Cent pro Karte, Sonnet ≈ 0,5–0,8 Cent pro Karte.</p>
+  </details>
+    <h3 class="mh">Daten</h3>
+    <div class="ai tools">
+      <button id="btnCsv">Als CSV exportieren</button>
+      <button id="btnBackup">Backup speichern</button>
+      <label class="toggle" for="restore" role="button" tabindex="0" id="restoreLbl">Backup laden</label>
+      <input type="file" id="restore" accept="application/json,.json" hidden>
+    </div>
+    <h3 class="mh">Info</h3>
+    <div class="ai">
+    <p class="small">xLixDex Version 3.34</p>
+    <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
+    </div>
+  </div>
+</div>
+<style>
+.menu .mbody{padding-bottom:40px}
+.menu .mh{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:22px 0 6px}
+.menu .ai{margin-top:8px}
+.menu .tools{display:flex;flex-wrap:wrap;gap:8px}
+.menu .tools > *{flex:1 1 160px}
+.thacc{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:4px}
+.thacc button{display:flex;align-items:center;gap:8px;justify-content:flex-start;padding:0 10px}
+.thacc button[aria-pressed=true]{outline:3px solid var(--blue2);outline-offset:1px}
+.thacc .sw{width:26px;height:26px;border-radius:999px;flex:none;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+#thMode button{flex:1}
+#thMode button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+</style>
 <div id="modal"></div>
 
 <script>
@@ -1376,7 +1432,7 @@ function aiCostUi(){
 }
 function aiOn(){ return !!(ai && ai.key); }
 function aiUi(){
-  $('modeLine').textContent = aiOn() ? 'Erkennung: KI (Claude) aktiv' : 'Erkennung: einfache Texterkennung – für asiatische Karten und schwierige Fälle die KI-Erkennung aktivieren (unten)';
+  $('modeLine').textContent = aiOn() ? 'Erkennung: KI (Claude) aktiv' : 'Erkennung: einfache Texterkennung – für asiatische Karten und schwierige Fälle im Menü (☰) die KI-Erkennung einrichten';
   $('aiState').textContent = aiOn() ? 'aktiv' : 'aus';
   $('aiState').className = 'aistate' + (aiOn() ? ' on' : '');
   $('aiModel').value = ai.model || 'auto';
@@ -1611,7 +1667,7 @@ function cropBox(src, box){
   return c;
 }
 async function scanMulti(src){
-  if (!aiOn()){ status('Für mehrere Karten auf einem Foto wird die KI-Erkennung gebraucht – bitte unten einrichten.', true); return; }
+  if (!aiOn()){ status('Für mehrere Karten auf einem Foto wird die KI-Erkennung gebraucht – bitte im Menü (☰) einrichten.', true); return; }
   status('KI sucht alle Karten auf dem Foto …');
   let list;
   try { list = await aiReadMulti(src); } catch (e) { status('Binder-Seite: ' + (e.message || e), true); return; }
@@ -2605,14 +2661,14 @@ function pfChart(){
   const base = H - B0, area = d + ' L' + P[P.length - 1][0].toFixed(1) + ' ' + base + ' L' + P[0][0].toFixed(1) + ' ' + base + ' Z';
   const up = pts[pts.length - 1][1] >= pts[0][1], col1 = up ? '#1f9d55' : '#c62828';
   let g = '<defs><linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col1 + '" stop-opacity=".28"/><stop offset="1" stop-color="' + col1 + '" stop-opacity="0"/></linearGradient></defs>';
-  for (let v = v0; v <= v1 + st / 2; v += st){ const y = Y(v).toFixed(1); g += '<line x1="' + L0 + '" x2="' + (W - R0 + 6) + '" y1="' + y + '" y2="' + y + '" stroke="#dfe7f1" stroke-width="1"/><text x="' + (W - 4) + '" y="' + (+y + 4) + '" text-anchor="end">' + esc(eur0(v)) + '</text>'; }
+  for (let v = v0; v <= v1 + st / 2; v += st){ const y = Y(v).toFixed(1); g += '<line x1="' + L0 + '" x2="' + (W - R0 + 6) + '" y1="' + y + '" y2="' + y + '" style="stroke:var(--line)" stroke-width="1"/><text x="' + (W - 4) + '" y="' + (+y + 4) + '" text-anchor="end">' + esc(eur0(v)) + '</text>'; }
   const fmtD = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
   const nT = Math.min(4, Math.max(2, Math.round((t1 - t0) / dayMs) + 1));
   for (let i = 0; i < nT; i++){ const t = t0 + (t1 - t0) * i / (nT - 1); g += '<text x="' + X(t).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + (i === 0 ? 'start' : i === nT - 1 ? 'end' : 'middle') + '">' + (i === nT - 1 ? 'heute' : fmtD(t)) + '</text>'; }
   g += '<path d="' + area + '" fill="url(#pfg)"/><path d="' + d + '" fill="none" stroke="' + col1 + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="miter"' + (isEst ? ' stroke-opacity=".75"' : '') + '/>';
   if (P.length <= 120) pts.forEach((p, i) => { if (p[2] && i < P.length - 1) g += '<circle cx="' + P[i][0].toFixed(1) + '" cy="' + P[i][1].toFixed(1) + '" r="2.5" fill="' + col1 + '"/>'; });
   const L = P[P.length - 1];
-  g += '<circle cx="' + L[0].toFixed(1) + '" cy="' + L[1].toFixed(1) + '" r="6" fill="#fff" stroke="' + col1 + '" stroke-width="3"/>';
+  g += '<circle cx="' + L[0].toFixed(1) + '" cy="' + L[1].toFixed(1) + '" r="6" style="fill:var(--card)" stroke="' + col1 + '" stroke-width="3"/>';
   g += '<g id="pfTip" visibility="hidden"><line id="pfTipL" y1="' + T0 + '" y2="' + base + '" stroke="#5b6b7d" stroke-width="1" stroke-dasharray="3 3"/><circle id="pfTipC" r="5" fill="' + col1 + '" stroke="#fff" stroke-width="2"/></g>';
   pfPts = { pts, P, W, H, est: isEst };
   const diff = pts[pts.length - 1][1] - pts[0][1], pct = pts[0][1] ? diff / pts[0][1] * 100 : 0;
@@ -3279,6 +3335,35 @@ $('gSort').onchange = () => { store.set('pkm-gsort', $('gSort').value); renderGo
 $('gSort').value = store.get('pkm-gsort', 'pa');
 $('gFilter').oninput = () => renderGoal();
 $('gCmList').onclick = goalCmExport;
+
+/* ---------- Menü oben rechts: Profil, Darstellung, Preise & Quellen, KI, Daten, Info ---------- */
+const THEMES = [['pokemon', 'Pokémon', '#2a75bb', '#ffcb05'], ['glurak', 'Glurak', '#d9480f', '#ffd43b'], ['bisaflor', 'Bisaflor', '#2b8a3e', '#ffd43b'],
+  ['gengar', 'Gengar', '#6741d9', '#ffcb05'], ['lapras', 'Lapras', '#0c8599', '#ffe066'], ['pikachu', 'Pikachu', '#343a40', '#ffd60a']];
+let theme = Object.assign({ mode: 'auto', acc: 'pokemon' }, store.get('pkm-theme', {}));
+const darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function applyTheme(){
+  const d = document.documentElement;
+  if (theme.acc && theme.acc !== 'pokemon') d.setAttribute('data-acc', theme.acc); else d.removeAttribute('data-acc');
+  const dark = theme.mode === 'dark' || (theme.mode === 'auto' && darkMq && darkMq.matches);
+  if (dark) d.setAttribute('data-dark', ''); else d.removeAttribute('data-dark');
+  const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', getComputedStyle(d).getPropertyValue('--blue').trim() || '#2a75bb');
+  document.querySelectorAll('#thMode [data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === theme.mode));
+  document.querySelectorAll('#thAcc [data-a]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === theme.acc));
+  try { if (!$('viewPf').hidden) renderPf(); } catch {}
+}
+$('thAcc').innerHTML = THEMES.map(([k, n, c1, c2]) => '<button data-a="' + k + '"><span class="sw" style="background:linear-gradient(135deg,' + c1 + ' 50%,' + c2 + ' 50%)"></span>' + n + '</button>').join('');
+$('thMode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; theme.mode = b.dataset.m; store.set('pkm-theme', theme); applyTheme(); };
+$('thAcc').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; theme.acc = b.dataset.a; store.set('pkm-theme', theme); applyTheme(); };
+if (darkMq) try { darkMq.addEventListener('change', () => { if (theme.mode === 'auto') applyTheme(); }); } catch {}
+applyTheme();
+function openMenu(){
+  $('menuSub').textContent = fbUser ? 'Angemeldet als ' + (fbUser.email || '') : 'Nicht angemeldet';
+  $('menu').hidden = false; document.body.style.overflow = 'hidden'; $('menu').scrollTop = 0; $('menuClose').focus();
+}
+function closeMenu(){ $('menu').hidden = true; document.body.style.overflow = ''; $('menuBtn').focus(); }
+$('menuBtn').onclick = openMenu;
+$('menuClose').onclick = closeMenu;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('menu').hidden) closeMenu(); });
 $('gSelBtn').onclick = () => { gSelMode = !gSelMode; $('gMsg').textContent = gSelMode ? '' : (gSel.size ? gSel.size + ' Karten ausgewählt – „Auswahl für Cardmarket“ erstellt die Liste.' : ''); renderGoal(true); };
 $('gSelMiss').onclick = () => { gMissRows.forEach(c => gSel.add(c.id)); gSelSave(); renderGoal(true); };
 $('gSelClr').onclick = () => { gSel.clear(); gSelSave(); renderGoal(true); };
