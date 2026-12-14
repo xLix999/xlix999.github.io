@@ -5,7 +5,7 @@ const ALLOWED = ['https://xlix999.github.io', 'http://localhost:8765'];
 const DAY = 86400;
 
 function cors(origin){
-  return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
+  return { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' };
 }
 function json(obj, status, origin){
   return new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(origin) } });
@@ -43,7 +43,15 @@ export default {
       const r = await fetch('https://api.pokewallet.io/' + url.pathname.slice(4) + url.search, { headers: { 'X-API-Key': env.PW_KEY } });
       return new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') || 'application/json', ...cors(origin) } });
     }
-    if (url.pathname === '/' || url.pathname === '/status') return json({ ok: true, ppt: !!env.PPT_KEY, pw: !!env.PW_KEY }, 200, origin);
+    /* Google Gemini (Gratis-Tarif): Schlüssel als Secret GEMINI_KEY; die App schickt den fertigen generateContent-Body */
+    if (url.pathname === '/gemini' && req.method === 'POST'){
+      if (!env.GEMINI_KEY) return json({ error: 'GEMINI_KEY fehlt (Secret in Cloudflare anlegen)' }, 500, origin);
+      const model = (url.searchParams.get('model') || 'gemini-3.8-flash').replace(/[^a-z0-9.-]/gi, '');
+      if (!/^gemini-[a-z0-9.-]+$/i.test(model)) return json({ error: 'Modell nicht erlaubt' }, 400, origin);
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'x-goog-api-key': env.GEMINI_KEY, 'Content-Type': 'application/json' }, body: await req.text() });
+      return new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(origin) } });
+    }
+    if (url.pathname === '/' || url.pathname === '/status') return json({ ok: true, ppt: !!env.PPT_KEY, pw: !!env.PW_KEY, gemini: !!env.GEMINI_KEY }, 200, origin);
     return json({ error: 'Unbekannter Pfad' }, 404, origin);
   }
 };

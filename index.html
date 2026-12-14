@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.37 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.38 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.37</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.38</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -597,14 +597,16 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <input id="aiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
     <label for="aiModel">Modell</label>
     <select id="aiModel">
-      <option value="auto">Automatisch – Haiku, Sonnet nur wenn nichts gefunden</option>
+      <option value="gauto">Automatisch – erst Gemini (gratis), Claude nur wenn nötig</option>
+      <option value="gemini">Nur Gemini (kostenlos)</option>
+      <option value="auto">Nur Claude – Haiku, Sonnet nur wenn nichts gefunden</option>
       <option value="haiku">Nur Haiku 5.5 (am günstigsten)</option>
       <option value="sonnet">Nur Sonnet 5.5 (am genauesten)</option>
     </select>
     <div class="acts"><button class="pri" id="aiSave">Speichern &amp; testen</button><button id="aiDel" hidden>Schlüssel löschen</button></div>
     <p class="small" id="aiMsg" aria-live="polite"></p>
     <p class="small" id="aiCost"></p>
-    <p class="small">Richtwert: Haiku ≈ 0,03 Cent pro Karte, Sonnet ≈ 0,5–0,8 Cent pro Karte.</p>
+    <p class="small">Richtwert: Gemini 0 € (Gratis-Tarif von Google, wenige Anfragen pro Minute, Fotos dürfen von Google ausgewertet werden), Haiku ≈ 0,03 Cent pro Karte, Sonnet ≈ 0,5–0,8 Cent pro Karte. Gemini läuft über deine Cloudflare-Weiterleitung (Secret GEMINI_KEY) – dafür ist hier kein Schlüssel nötig.</p>
   </details>
     <h3 class="mh">Daten</h3>
     <div class="ai tools">
@@ -615,7 +617,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.37</p>
+    <p class="small">xLixDex Version 3.38</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -1438,27 +1440,60 @@ async function partialCands(part, nameText, say){
 let ai = store.get('pkm-ai', { key: '', model: 'auto' });
 const AI_MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
 /* Kosten mitzählen (Listenpreise in US-Dollar je 1 Mio. Tokens: Eingabe / Ausgabe) */
-const AI_PRICE = { 'claude-haiku-5-5': [0.10, 0.50], 'claude-sonnet-5-5': [2, 10] };
+const AI_PRICE = { 'claude-haiku-5-5': [0.10, 0.50], 'claude-sonnet-5-5': [2, 10], gemini: [0, 0] };
 function aiCount(model, u){
   if (!u) return;
   const mon = new Date().toISOString().slice(0, 7), st = store.get('pkm-aiuse', {});
   if (st.mon !== mon) Object.assign(st, { mon, calls: 0, cost: 0, sonnet: 0 });
   const pr = AI_PRICE[model] || [2, 10], c = ((u.input_tokens || 0) * pr[0] + (u.output_tokens || 0) * pr[1]) / 1e6;
-  st.calls++; st.cost += c; if (/sonnet/.test(model)) st.sonnet += c;
+  st.calls++; st.cost += c; if (/sonnet/.test(model)) st.sonnet += c; if (model === 'gemini') st.gem = (st.gem || 0) + 1;
   store.set('pkm-aiuse', st); aiCostUi();
 }
 function aiCostUi(){
   const st = store.get('pkm-aiuse', {}), mon = new Date().toISOString().slice(0, 7), el = $('aiCost'); if (!el) return;
+  if (st.mon === mon && st.gem && st.gem === st.calls){ el.textContent = 'Auf diesem Gerät diesen Monat: ' + st.calls + ' KI-Abfragen, alle mit Gemini – 0 €.'; return; }
   el.textContent = st.mon === mon && st.calls ? 'Auf diesem Gerät diesen Monat: ' + st.calls + ' KI-Abfragen ≈ ' + (st.cost < 0.1 ? (st.cost * 100).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' US-Cent' : st.cost.toLocaleString('de-DE', { style: 'currency', currency: 'USD' })) + (st.sonnet ? ' (davon Sonnet ' + Math.round(st.sonnet / st.cost * 100) + ' %)' : '') + '. Genaue Zahlen: platform.claude.com → Kosten.' : '';
 }
-function aiOn(){ return !!(ai && ai.key); }
+const claudeOn = () => !!(ai && ai.key);
+const geminiOn = () => !!(typeof cfw !== 'undefined' && cfw && cfw.url && cfw.gemini);
+function aiOn(){ return claudeOn() || geminiOn(); }
+/* Reihenfolge der KI-Anbieter für einen Scan – nur, was eingerichtet ist */
+function aiOrder(){
+  const m = ai.model || (geminiOn() ? 'gauto' : 'auto');
+  const want = m === 'gemini' ? ['gemini'] : m === 'gauto' ? ['gemini', 'haiku'] : m === 'haiku' ? ['haiku'] : m === 'sonnet' ? ['sonnet'] : ['haiku', 'sonnet'];
+  let o = want.filter(x => x === 'gemini' ? geminiOn() : claudeOn());
+  if (!o.length) o = geminiOn() ? ['gemini'] : claudeOn() ? ['haiku'] : [];
+  return o;
+}
+/* Ein Aufruf an die gewählte KI: „gemini“ oder ein Claude-Modell; Gemini-Limit erreicht → Claude Haiku, falls eingerichtet */
+async function aiAsk(which, content, maxTokens){
+  if (which === 'gemini'){
+    try { return await gemini(content, maxTokens); }
+    catch (e) { if ((e.status === 429 || e.status >= 500) && claudeOn() && ai.model !== 'gemini') return claude(AI_MODELS.haiku, content, maxTokens); throw e; }
+  }
+  return claude(AI_MODELS[which] || which, content, maxTokens);
+}
+async function gemini(content, maxTokens){
+  const parts = typeof content === 'string' ? [{ text: content }] : content.map(b => b.type === 'image' ? { inline_data: { mime_type: b.source.media_type, data: b.source.data } } : { text: b.text });
+  const r = await fetch(cfBase() + '/gemini?model=gemini-3.8-flash', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: Math.max(2048, (maxTokens || 400) * 4), thinkingConfig: { thinkingLevel: 'low' } } }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok){
+    const m = (d.error && (d.error.message || d.error)) || ('HTTP ' + r.status);
+    const e = new Error(r.status === 429 ? 'Gemini-Gratislimit erreicht – kurz warten' : 'Gemini: ' + m); e.status = r.status; throw e;
+  }
+  aiCount('gemini', { input_tokens: 0, output_tokens: 0 });
+  const c = d.candidates && d.candidates[0];
+  return ((c && c.content && c.content.parts) || []).filter(x => x.text && !x.thought).map(x => x.text).join('');
+}
 function aiUi(){
-  $('modeLine').textContent = aiOn() ? 'Erkennung: KI (Claude) aktiv' : 'Erkennung: einfache Texterkennung – für asiatische Karten und schwierige Fälle im Menü (☰) die KI-Erkennung einrichten';
-  $('aiState').textContent = aiOn() ? 'aktiv' : 'aus';
+  const o = aiOrder(), nm = o[0] === 'gemini' ? 'Gemini, kostenlos' + (o.length > 1 ? ' – Claude als Reserve' : '') : 'Claude';
+  $('modeLine').textContent = aiOn() ? 'Erkennung: KI (' + nm + ') aktiv' : 'Erkennung: einfache Texterkennung – für asiatische Karten und schwierige Fälle im Menü (☰) die KI-Erkennung einrichten';
+  $('aiState').textContent = aiOn() ? (o[0] === 'gemini' ? 'Gemini (gratis)' : 'Claude') : 'aus';
   $('aiState').className = 'aistate' + (aiOn() ? ' on' : '');
-  $('aiModel').value = ai.model || 'auto';
-  $('aiKey').value = ''; $('aiKey').placeholder = aiOn() ? 'Gespeichert: …' + ai.key.slice(-4) : 'sk-ant-…';
-  $('aiDel').hidden = !aiOn();
+  $('aiModel').value = ai.model || (geminiOn() ? 'gauto' : 'auto');
+  $('aiKey').value = ''; $('aiKey').placeholder = claudeOn() ? 'Gespeichert: …' + ai.key.slice(-4) : 'sk-ant-… (optional, wenn Gemini eingerichtet ist)';
+  $('aiDel').hidden = !claudeOn();
   aiCostUi();
 }
 async function claude(model, content, maxTokens){
@@ -1486,7 +1521,7 @@ function jpegB64(src){
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
 async function aiRead(src, model){
-  const txt = await claude(model, [
+  const txt = await aiAsk(model, [
     { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegB64(src) } },
     { type: 'text', text: AI_PROMPT }
   ], 2000);
@@ -1620,11 +1655,11 @@ async function aiMatch(r, say, src){
   return { type: 'cands', list: cands, title: 'Mehrere Sets passen – welche ist es?' };
 }
 async function aiAnalyze(src, say){
-  const order = ai.model === 'haiku' ? ['haiku'] : ai.model === 'sonnet' ? ['sonnet'] : ['haiku', 'sonnet'];
+  const order = aiOrder();
   let last = null;
   for (const m of order){
-    say('KI liest die Karte' + (m === 'sonnet' && order.length > 1 ? ' (genauer) …' : ' …'));
-    const r = await aiRead(src, AI_MODELS[m]);
+    say('KI liest die Karte' + (m === 'gemini' ? ' (Gemini) …' : m === 'sonnet' && order.length > 1 ? ' (genauer) …' : ' …'));
+    const r = await aiRead(src, m);
     if (r.is_card === false) return { type: 'fail', msg: 'KI: keine Karte erkannt – nochmal fotografieren' };
     const res = await aiResolve(r, src, say);
     if (res && res.type === 'card') return res;
@@ -1663,8 +1698,8 @@ function jpegB64Big(src){
   return c.toDataURL('image/jpeg', 0.88).split(',')[1];
 }
 async function aiReadMulti(src){
-  const model = AI_MODELS[ai.model === 'haiku' ? 'haiku' : 'sonnet'];
-  const txt = await claude(model, [
+  const o = aiOrder(), model = o[0] === 'gemini' ? 'gemini' : (ai.model === 'haiku' ? 'haiku' : 'sonnet');
+  const txt = await aiAsk(model, [
     { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegB64Big(src) } },
     { type: 'text', text: AI_MULTI_PROMPT }
   ], 4000);
@@ -1720,7 +1755,10 @@ $('aiSave').onclick = async () => {
     if (!/^sk-ant-/.test(k)){ $('aiMsg').textContent = 'Das sieht nicht nach einem Claude-API-Schlüssel aus (beginnt mit sk-ant-).'; return; }
     ai.key = k;
   }
-  if (!ai.key){ $('aiMsg').textContent = 'Bitte zuerst einen API-Schlüssel eintragen.'; return; }
+  if (!ai.key){
+    if (geminiOn()){ store.set('pkm-ai', ai); aiUi(); aiToAccount(); $('aiMsg').textContent = '✓ Gespeichert – Scans laufen über Gemini (kostenlos).'; return; }
+    $('aiMsg').textContent = 'Bitte einen Claude-Schlüssel eintragen oder Gemini in der Cloudflare-Weiterleitung einrichten (Secret GEMINI_KEY).'; return;
+  }
   $('aiMsg').textContent = 'Prüfe Schlüssel …';
   try {
     await claude(AI_MODELS.haiku, 'Reply with OK', 5);
@@ -1731,7 +1769,7 @@ $('aiSave').onclick = async () => {
     if (e.status === 401){ ai.key = ''; }
   }
 };
-$('aiModel').onchange = () => { ai.model = $('aiModel').value; if (aiOn()){ store.set('pkm-ai', ai); aiToAccount(); } };
+$('aiModel').onchange = () => { ai.model = $('aiModel').value; store.set('pkm-ai', ai); aiToAccount(); aiUi(); };
 /* Der Claude-Schlüssel bleibt nur auf diesem Gerät – im Konto steht nur die Modell-Auswahl.
    Ein früher im Konto gespeicherter Schlüssel wird einmalig übernommen und dann aus dem Konto gelöscht. */
 function aiToAccount(){ try { if (fb && fbUser) fb.db.collection('users').doc(fbUser.uid).collection('settings').doc('ai').set({ key: '', model: ai.model || 'auto' }); } catch {} }
@@ -1890,7 +1928,8 @@ $('cfSave').onclick = async () => {
 $('cfDel').onclick = () => { cfw = { url: '' }; store.set('pkm-cfw', cfw); cfUi(); pwUi(); cfToAccount(); $('cfMsg').textContent = 'Weiterleitung entfernt – es gelten wieder feste Abschläge.'; renderCol(); };
 /* Weiterleitung kennt den PokéWallet-Schlüssel → gespeicherten Schlüssel aus App und Konto entfernen */
 function cfApplyStatus(st){
-  const had = !!cfw.pw; cfw.pw = !!(st && st.pw); cfw.ppt = !!(st && st.ppt); store.set('pkm-cfw', cfw);
+  const had = !!cfw.pw; cfw.pw = !!(st && st.pw); cfw.ppt = !!(st && st.ppt); cfw.gemini = !!(st && st.gemini); store.set('pkm-cfw', cfw);
+  try { aiUi(); } catch {}
   if (cfw.pw && pw && pw.key){ pw = { key: '' }; store.set('pkm-pw', pw); pwToAccount(); }
   if (had !== cfw.pw) pwCache.clear();
   pwUi();
@@ -3223,7 +3262,7 @@ async function asiaNames(nameEn){
   if (cache[k]) return cache[k];
   if (!aiOn() || !nameEn) return null;
   try {
-    const txt = await claude(AI_MODELS.haiku, 'Official Pokémon TCG card name of the Pokémon "' + nameEn + '" in Traditional Chinese (Taiwan/Hong Kong cards), Simplified Chinese (mainland China cards) and Thai. Reply ONLY with JSON: {"zh-tw":"…","zh-cn":"…","th":"…"}', 120);
+    const txt = await aiAsk(geminiOn() ? 'gemini' : 'haiku', 'Official Pokémon TCG card name of the Pokémon "' + nameEn + '" in Traditional Chinese (Taiwan/Hong Kong cards), Simplified Chinese (mainland China cards) and Thai. Reply ONLY with JSON: {"zh-tw":"…","zh-cn":"…","th":"…"}', 120);
     const m = txt.match(/\{[\s\S]*\}/); if (!m) return null;
     const j = JSON.parse(m[0]); cache[k] = j; store.set('pkm-asianames', cache); return j;
   } catch { return null; }

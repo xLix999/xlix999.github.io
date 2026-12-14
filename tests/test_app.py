@@ -362,3 +362,36 @@ def test_checkliste_mit_asiatischen_karten(page):
     col = page.evaluate("JSON.parse(localStorage.getItem('pkm-collection-v1')).map(x => x.id + ':' + x.lang)")
     assert 'SV2a-009:ja' in col                                # als japanische Karte hinzugefügt
     assert page.errors == []
+
+
+def test_scan_mit_gemini_kostenlos(page, tmp_path):
+    from PIL import Image
+    img = tmp_path / 'karte.jpg'
+    Image.new('RGB', (630, 880), (180, 180, 180)).save(img)
+    antwort = {"is_card": True, "name": "Zoroark-TURBO", "name_en": "Zoroark BREAK", "language": "de", "number": "14", "total": "106", "set_code": "", "hp": "", "illustrator": "", "variant": "normal"}
+    h = {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"}
+    calls = {"gemini": 0, "claude": 0}
+    def worker(r):
+        u = r.request.url
+        if u.endswith('/status'): return r.fulfill(status=200, headers=h, body=json.dumps({"ok": True, "ppt": True, "pw": False, "gemini": True}))
+        if '/gemini' in u:
+            calls["gemini"] += 1
+            body = json.loads(r.request.post_data)
+            assert body["contents"][0]["parts"][0]["inline_data"]["mime_type"] == "image/jpeg"
+            return r.fulfill(status=200, headers=h, body=json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(antwort)}]}}]}))
+        r.fulfill(status=404, headers=h, body='{}')
+    def claude(r):
+        calls["claude"] += 1
+        r.fulfill(status=500, headers=h, body='{}')
+    page.route('https://x.t.workers.dev/**', worker)
+    page.route('https://api.anthropic.com/**', claude)
+    open_app(page, None, {"pkm-cfw": {"url": "https://x.t.workers.dev"}})
+    page.wait_for_timeout(1500)
+    assert 'Gemini' in page.inner_text('#modeLine')
+    page.check('#autoAdd')
+    page.set_input_files('#photo', str(img))
+    page.wait_for_timeout(5000)
+    col = page.evaluate("JSON.parse(localStorage.getItem('pkm-collection-v1') || '[]').map(x => x.id)")
+    assert 'xy2-14' in col, page.inner_text('#queueBox')
+    assert calls == {"gemini": 1, "claude": 0}
+    assert page.errors == []
