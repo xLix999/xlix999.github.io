@@ -57,7 +57,7 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
 - **Cloudflare-Weiterleitung** (Worker „xlixdex“ in Felix' Cloudflare-Konto; Adresse steht in der App unter Menü → Preise & Quellen, bewusst nicht hier im öffentlichen Repo):
   `/status`, `/ppt?tcgPlayerId=…`, `/pw/<pfad>`, `POST /gemini?model=…` (leitet an Googles `generateContent` weiter). Secrets dort: `PPT_KEY`, `PW_KEY`, `GEMINI_KEY`. Nur Origin `https://xlix999.github.io` (und `http://localhost:8765` für Tests) erlaubt.
 - **GitHub-Secret** `FIREBASE_SA` (Firebase-Dienstkonto mit Rolle „Cloud Datastore-Nutzer“) für `tageswert.py`.
-- **KI-Erkennung**: Standard ist **Gemini** (`gemini-3.8-flash`, Gratis-Stufe aus Google AI Studio) über die Weiterleitung `/gemini` – für Scan, Binder-Seite und Namensübersetzung (`aiOrder`/`aiAsk`/`gemini`).
+- **KI-Erkennung**: Standard ist **Gemini** (zuerst `gemini-3.5-flash-lite` – schnell; findet es nichts, `gemini-3.8-flash` – genauer, auf der Gratis-Stufe aber oft 30–120 s; Gratis-Stufe aus Google AI Studio) über die Weiterleitung `/gemini` – für Scan, Binder-Seite und Namensübersetzung (`aiOrder`/`aiAsk`/`gemini`).
   Bei Überlastung (503) bis zu 3 Wiederholungen; bei 429/5xx springt Claude Haiku ein, falls ein Claude-Schlüssel auf dem Gerät gespeichert ist (`pkm-ai`, nicht im Konto) und nicht „Nur Gemini“ gewählt ist.
   Modi in Menü → KI: `gauto` (erst Gemini), `gemini`, `claude` (Haiku→Sonnet); alter Wert `auto` = automatisch (`aiMode`), `haiku`, `sonnet`. Binder-Seite: ein Aufruf für bis zu 9 Karten (`AI_MULTI_PROMPT`).
 - **Cardmarket**: offizielle Schnittstelle nimmt keine neuen Nutzer an, Seiten blocken Automatik → nur Links und Text-Fehllisten.

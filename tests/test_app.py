@@ -377,6 +377,7 @@ def test_scan_mit_gemini_kostenlos(page, tmp_path, alt_ai):
         if u.endswith('/status'): return r.fulfill(status=200, headers=h, body=json.dumps({"ok": True, "ppt": True, "pw": False, "gemini": True}))
         if '/gemini' in u:
             calls["gemini"] += 1
+            assert 'model=gemini-3.5-flash-lite' in u  # zuerst das schnelle Modell
             body = json.loads(r.request.post_data)
             assert body["contents"][0]["parts"][0]["inline_data"]["mime_type"] == "image/jpeg"
             return r.fulfill(status=200, headers=h, body=json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(antwort)}]}}]}))
