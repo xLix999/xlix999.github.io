@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.41 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.42 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.41</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.42</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -617,7 +617,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.41</p>
+    <p class="small">xLixDex Version 3.42</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -2514,14 +2514,37 @@ async function openSet(setId, lang){
 async function svPrices(s){
   const [d, fx] = await Promise.all([loadTcp(), getUsdEur()]); if (s !== sv) return;
   const tab = d && (isAsia(s.lang) ? d.ja : d.en), sid = s.setId;
+  // Reihenfolge wie in der Sammlung: Cardmarket (PokéWallet/TCGdex) zuerst, US-Preis nur als Schätzung, solange nichts anderes da ist
+  // Teilen sich zwei Karten dieselbe Cardmarket-Produkt-ID (z. B. normale Karte + Full Art), ist der Cardmarket-Preis nicht eindeutig
+  const pidN = {}; s.cards.forEach(c => { const pc = pcache[c.id]; if (pc && pc[2] === 'cm' && pc[3]) pidN[pc[3]] = (pidN[pc[3]] || 0) + 1; });
   s.cards.forEach(c => {
     const pc = pcache[c.id];
-    if (pc && pc[0] != null && pc[2] === 'pw'){ c._p = pc[0]; c._us = false; return; }
+    if (pc && pc[0] != null && (pc[2] === 'pw' || (pc[2] === 'cm' && !(pc[3] && pidN[pc[3]] > 1)))){ c._p = pc[0]; c._us = false; return; }
     const v = tab && tab[sid + '|' + numKey(c.localId)];
     if (v && (v[0] || v[1])){ c._p = Math.round((v[0] || v[1]) * (fx || 0.92) * 100) / 100; c._us = true; return; }
-    if (pc && pc[0] != null && pc[2] === 'cm'){ c._p = pc[0]; c._us = false; }
   });
   renderSet();
+  if (!s._cmDone){ s._cmDone = true; svCm(s); }
+}
+/* Cardmarket-Preise der Set-Karten nachladen (wie in der Sammlung), 6 gleichzeitig, 1 Tag zwischengespeichert */
+async function svCm(s){
+  if (isAsia(s.lang)) return;
+  const now = Date.now();
+  const need = s.cards.filter(c => { const pc = pcache[c.id]; return !(pc && (pc[2] === 'pw' || (pc[2] === 'cm' && now - pc[1] < PDAY))); });
+  if (!need.length) return;
+  let i = 0, n = 0;
+  const work = async () => {
+    while (i < need.length && s === sv){
+      const c = need[i++];
+      try {
+        const d = await api('cards/' + encodeURIComponent(c.id), 'en'), pr = d && priceOfCard(d);
+        if (pr != null){ pcache[c.id] = [pr, Date.now(), 'cm', (d.pricing && d.pricing.cardmarket && d.pricing.cardmarket.idProduct) || null]; n++; }
+      } catch {}
+      if (n && n % 12 === 0 && s === sv) svPrices(s);
+    }
+  };
+  await Promise.all([1, 2, 3, 4, 5, 6].map(work));
+  if (n){ pcacheSave(); if (s === sv) svPrices(s); }
 }
 /* Cardmarket-Suche nach der Karte (öffnet die Website bzw. App) */
 const cmUrl = name => 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(String(name || '').replace(/[-–]?\s*(EX|GX|V|VMAX|VSTAR|ex)$/, ' $1').trim());

@@ -161,6 +161,9 @@ def test_set_ansicht_preise_und_summe(page):
     page.wait_for_timeout(300)
     first = page.locator('#svGrid .cand').first.inner_text()
     assert '#100' in first   # teuerste fehlende Karte zuerst
+    k14 = page.locator('#svGrid .cand', has_text='#14').first.inner_text()
+    assert '1,10' in k14 and 'US' not in k14   # Cardmarket-Preis wie in der Sammlung, nicht der US-Preis
+    assert 'US' in first   # #100 teilt sich die Produkt-ID mit #12 → Cardmarket nicht eindeutig, US-Schätzung bleibt
     assert page.errors == []
 
 
