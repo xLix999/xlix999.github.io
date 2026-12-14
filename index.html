@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.35 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.36 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -68,7 +68,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.35</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.36</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -614,7 +614,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.35</p>
+    <p class="small">xLixDex Version 3.36</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -645,7 +645,11 @@ const safeImg = u => (typeof u === 'string' && u.startsWith('https://assets.tcgd
    Die normale Karte bekommt dann das Bild von TCGplayer */
 let twinImg = (() => { try { return JSON.parse(localStorage.getItem('pkm-twinimg') || '{}') || {}; } catch { return {}; } })();
 const imgKey = u => String(u || '').replace(/^https:\/\/assets\.tcgdex\.net\/[^/]+\//, '');
-const imgSrc = (u, size) => { const o = u && twinImg[imgKey(u)]; return o ? o.replace('_in_200x200', size === 'high' ? '_in_400x400' : '_in_200x200') : u + '/' + size + '.webp'; };
+const imgSrc = (u, size) => {
+  const k = imgKey(u), t = /^tcp\/(\d+)\//.exec(k);   /* „…/tcp/<TCGplayer-Produkt>/…“: Foto direkt von TCGplayer */
+  const o = t ? 'https://tcgplayer-cdn.tcgplayer.com/product/' + t[1] + '_in_200x200.jpg' : (u && twinImg[k]);
+  return o ? o.replace('_in_200x200', size === 'high' ? '_in_400x400' : '_in_200x200') : u + '/' + size + '.webp';
+};
 const eur = n => (n == null || isNaN(n)) ? '–' : n.toLocaleString('de-DE', {style:'currency', currency:'EUR'});
 
 /* Sprachen: Code bei TCGdex, Name, Kürzel, Texterkennungs-Modelle, westlicher Katalog? */
@@ -973,6 +977,7 @@ async function asiaFill(cards, l){
       if (!hasCM(c) && a.pricing && a.pricing.cardmarket) c.pricing = a.pricing;
     }
   });
+  if (cards.some(c => c && !safeImg(c.image))) try { await tcpAsiaImg(cards); } catch {}
   return cards;
 }
 /* Direkt über das aufgedruckte Set-Kürzel (japanische/asiatische Karten: unten links, z. B. „SV2a“) */
@@ -1005,6 +1010,20 @@ async function asiaByDex(nameEn, l){
     if (list.length) return list.map(c => Object.assign(c, { _lang: l }, lg !== l ? { _via: lg } : {}));
   }
   return [];
+}
+/* Asiatische Karten ohne Foto: Foto der japanischen Karte aus dem TCGplayer-Katalog (gleiche Set-Kürzel und Nummern) */
+async function tcpAsiaImg(cards, setId){
+  const d = await loadTcp(); if (!d || !d.ja) return 0;
+  const jaKey = Object.create(null); Object.keys(d.ja).forEach(k => { const i = k.indexOf('|'); jaKey[k.slice(0, i).toLowerCase() + k.slice(i)] = k; });
+  let n = 0;
+  for (const c of cards){
+    if (!c || safeImg(c.image)) continue;
+    const sid = setId || (c.set && c.set.id) || setOf(c.id), k = jaKey[String(sid).toLowerCase() + '|' + numKey(c.localId)];
+    const v = k && d.ja[k];
+    if (!v || !v[2]) continue;
+    c.image = 'https://assets.tcgdex.net/ja/tcp/' + v[2] + '/' + sid + '-' + c.localId; n++;
+  }
+  return n;
 }
 async function noteTwins(cards){
   const d = await loadTcp(); if (!d || !d.en) return false;
@@ -2424,6 +2443,7 @@ async function openSet(setId, lang){
     sv.lang = (base === loc || base._asLoc) ? lang : 'en';
     sv.name = base.name; sv.total = (base.cardCount && base.cardCount.official) || base.cards.length;
     sv.cards = base.cards.map(c => ({ ...c, image: c.image || (enMap.get(c.id) || {}).image }));
+    if (isAsia(sv.lang) && sv.cards.some(c => !safeImg(c.image))) try { await tcpAsiaImg(sv.cards, setId); } catch {}
     $('svTitle').textContent = sv.name;
     renderSet();
     svPrices(sv);
@@ -2445,13 +2465,30 @@ async function svPrices(s){
 }
 /* Cardmarket-Suche nach der Karte (öffnet die Website bzw. App) */
 const cmUrl = name => 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(String(name || '').replace(/[-–]?\s*(EX|GX|V|VMAX|VSTAR|ex)$/, ' $1').trim());
-const cmBtn = (name, id) => '<span class="cmb" role="link" tabindex="0" data-id="' + esc(id || '') + '" data-cm="' + esc(cmUrl(name)) + '" aria-label="' + esc(name + ' bei Cardmarket suchen') + '"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.4a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg></span>';
+const cmBtn = (name, id, lang) => '<span class="cmb" role="link" tabindex="0" data-id="' + esc(id || '') + '" data-lang="' + esc(lang || '') + '" data-cm="' + esc(cmUrl(name)) + '" aria-label="' + esc(name + ' bei Cardmarket suchen') + '"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.4a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/></svg></span>';
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-cm]')) cmClick(e); }, true);
 /* Genaue Cardmarket-Produktseite: PokéWallet kennt den Link (…/Singles/Phantom-Forces/Aegislash-EX-V1-PHF65).
    Gibt es mehrere Versionen mit gleicher Nummer, entscheidet der Preis, welcher Cardmarket-Eintrag zur Karte gehört. */
 let cmUrls = store.get('pkm-cmurl', {});
-async function cmExact(id){
+/* Japanische Karten: PokéWallet findet sie über Set-Kürzel + Nummer (z. B. „SV2a 201“) */
+async function cmExactJa(id){
+  const k = 'ja:' + id; if (cmUrls[k]) return cmUrls[k];
+  const i = id.lastIndexOf('-'), sid = id.slice(0, i), lid = id.slice(i + 1), num = parseInt(lid.replace(/\D/g, ''), 10);
+  if (!sid || !num) return null;
+  const d = await pwFetch('/search?q=' + encodeURIComponent(sid + ' ' + num) + '&limit=20');
+  const lidN = lid.replace(/^0+(?=\w)/, '').toLowerCase();
+  const rs = (d.results || []).filter(r => r.cardmarket && r.cardmarket.product_url && r.card_info &&
+    String(r.card_info.set_name || '').toLowerCase().startsWith(sid.toLowerCase() + ':') &&
+    String(r.card_info.card_number || '').split('/')[0].replace(/^0+(?=\w)/, '').toLowerCase() === lidN);
+  if (!rs.length) return null;
+  const u = String(rs[0].cardmarket.product_url).replace('cardmarket.com/en/', 'cardmarket.com/de/');
+  if (!/^https:\/\/www\.cardmarket\.com\//.test(u)) return null;
+  cmUrls[k] = u; store.set('pkm-cmurl', cmUrls);
+  return u;
+}
+async function cmExact(id, lang){
   if (!id) return null;
+  if (isAsia(lang)){ if (lang !== 'ja' || !pwOn()) return null; return cmExactJa(id); }
   if (cmUrls[id]) return cmUrls[id];
   if (!pwOn()) return null;
   const en = await cardEn(id); if (!en || !en.name) return null;
@@ -2480,12 +2517,12 @@ async function cmExact(id){
 function cmClick(e){
   const l = e.target.closest('[data-cm]'); if (!l) return false;
   e.preventDefault(); e.stopPropagation();
-  const id = l.dataset.id, fall = l.dataset.cm;
-  if (cmUrls[id]){ window.open(cmUrls[id], '_blank', 'noopener'); return true; }
+  const id = l.dataset.id, fall = l.dataset.cm, lang = l.dataset.lang || '', ck = isAsia(lang) ? lang + ':' + id : id;
+  if (cmUrls[ck]){ window.open(cmUrls[ck], '_blank', 'noopener'); return true; }
   /* Fenster sofort öffnen (sonst blockt Safari es), Adresse folgt nach der Suche */
   const w = window.open('about:blank', '_blank');
   l.classList.add('busy');
-  cmExact(id).catch(() => null).then(u => {
+  cmExact(id, lang).catch(() => null).then(u => {
     l.classList.remove('busy');
     const url = u || fall;
     if (w && !w.closed){ try { w.opener = null; w.location.href = url; return; } catch {} }
@@ -2509,7 +2546,7 @@ function renderSet(){
     const q = ownedQty(c.id), img = safeImg(c.image);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : '') + ' – hinzufügen') + '">' +
       (img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(img, 'low')) + '">' : '<img alt="">') +
-      (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name, c.id) + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
+      (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name, c.id, sv.lang) + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
       (c._p != null ? '<span class="pr' + (c._us ? ' us' : '') + '">' + esc(eur(c._p)) + (c._us ? ' <small>US</small>' : '') + '</span>' : '') + '</button>';
   }).join('') : '<p class="empty">' + (miss ? 'Du hast alle Karten dieses Sets – Glückwunsch!' : 'Keine Karte passt zur Suche.') + '</p>';
 }

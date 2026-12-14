@@ -16,7 +16,8 @@ VERSION = re.search(r'Version (\d+\.\d+)', open(os.path.join(ROOT, 'index.html')
 SETS = {"xy1": ("XY", [("1", "Venusaur EX"), ("1a", "Venusaur EX"), ("2", "M Venusaur EX"), ("3", "Pikachu"), ("4", "Blastoise EX")]),
         "xy2": ("Flashfire", [("12", "Charizard EX"), ("13", "M Charizard EX"), ("14", "Zoroark BREAK"), ("15", "Fennekin"), ("100", "Charizard EX")])}
 PRICE = {"xy1-1": 3.2, "xy1-1a": 34.0, "xy1-2": 12.5, "xy1-4": 4.0, "xy2-12": 9.9, "xy2-14": 1.1, "xy2-100": 9.9}
-TCP = {"v": "test", "src": "test", "ja": {},
+TCP = {"v": "test", "src": "test",
+       "ja": {"SV2a|6": [1.5, None, 777001], "SV2a|201": [300, None, 777201]},
        "en": {"xy1|1": [4, None, 501], "xy1|2": [14, None, 502], "xy1|4": [5, None, 504], "xy2|12": [30, None, 512],
               "xy2|13": [70, None, 513], "xy2|14": [1.2, None, 514], "xy2|15": [0.2, None, 515], "xy2|100": [330, None, 600]}}
 
@@ -35,6 +36,7 @@ def fake_api(route):
     if 'tcgplayer-preise.json' in u: body = TCP
     elif u.endswith('/en/series'): body = [{"id": "xy", "name": "XY"}]
     elif u.endswith('/en/series/xy'): body = {"sets": [{"id": "xy1", "name": "XY"}, {"id": "xy2", "name": "Flashfire"}]}
+    elif re.search(r'/ja/sets/SV2a$', u): body = {"id": "SV2a", "name": "ポケモンカード151", "cardCount": {"official": 165, "total": 210}, "cards": [{"id": "SV2a-006", "localId": "006", "name": "リザードン"}, {"id": "SV2a-201", "localId": "201", "name": "リザードンex", "image": "https://assets.tcgdex.net/ja/SV/SV2a/201"}]}
     elif u.endswith('/ja/sets'): body = [{"id": "SV2a", "name": "ポケモンカード151", "cardCount": {"official": 165, "total": 210}}, {"id": "S12a", "name": "VSTARユニバース", "cardCount": {"official": 172, "total": 262}}]
     elif u.endswith('/ja/series'): body = [{"id": "SV", "name": "スカーレット&バイオレット"}, {"id": "S", "name": "ソード&シールド"}]
     elif u.endswith('/ja/series/SV'): body = {"sets": [{"id": "SV2a"}]}
@@ -305,4 +307,28 @@ def test_sets_in_asiatischen_sprachen(page):
     page.uncheck('#sMine')
     page.wait_for_timeout(300)
     assert 'VSTARユニバース' in page.inner_text('#sList')
+    assert page.errors == []
+
+
+def test_asiatische_fotos_und_cardmarket_link(page):
+    pw = {"results": [{"card_info": {"name": "Charizard - 006/165", "set_name": "SV2a: Pokemon Card 151", "card_number": "006/165"},
+                       "cardmarket": {"product_url": "https://www.cardmarket.com/en/Pokemon/Products/Singles/Pokemon-Card-151/Charizard-V1-sv2a006", "prices": []}}]}
+    h = {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"}
+    page.route('https://x.t.workers.dev/**', lambda r: r.fulfill(status=200, headers=h, body=json.dumps(
+        {"ok": True, "ppt": True, "pw": True} if r.request.url.endswith('/status') else pw if '/pw/search' in r.request.url else {})))
+    page.context.route('https://www.cardmarket.com/**', lambda r: r.fulfill(status=200, body='<html>CM</html>', headers={"Content-Type": "text/html"}))
+    open_app(page, None, {"pkm-cfw": {"url": "https://x.t.workers.dev"}, "pkm-slang": "ja"})
+    page.click('#tabSets')
+    page.wait_for_timeout(1200)
+    page.uncheck('#sMine')
+    page.click('.srow[data-s="SV2a"]')
+    page.wait_for_timeout(2000)
+    html = page.inner_html('#svGrid')
+    assert 'tcgplayer-cdn.tcgplayer.com/product/777001_in_200x200.jpg' in html   # Karte ohne Foto: TCGplayer-Foto
+    assert 'assets.tcgdex.net/ja/SV/SV2a/201/low.webp' in html                   # vorhandenes Foto bleibt
+    with page.context.expect_page() as neu:
+        page.locator('#svGrid .cand[data-id="SV2a-006"] [data-cm]').click()
+    p2 = neu.value
+    p2.wait_for_url(re.compile('cardmarket'), timeout=8000)
+    assert p2.url == 'https://www.cardmarket.com/de/Pokemon/Products/Singles/Pokemon-Card-151/Charizard-V1-sv2a006'
     assert page.errors == []
