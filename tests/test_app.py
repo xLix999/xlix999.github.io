@@ -24,7 +24,8 @@ TCP = {"v": "test", "src": "test", "ja": {},
 def card(sid, lid, name):
     cid = f"{sid}-{lid}"
     pricing = {"cardmarket": {"trend": PRICE[cid], "idProduct": (281494 if lid in ("12", "100") else int(re.sub(r'\D', '', lid)) + (5000 if lid.endswith('a') else 1000))}} if cid in PRICE else {"cardmarket": None}
-    return {"id": cid, "localId": lid, "name": name, "image": "", "set": {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109}}, "pricing": pricing}
+    return {"id": cid, "localId": lid, "name": name, "image": "", "set": {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109}}, "pricing": pricing,
+            "attacks": [{"name": "Tackle"}, {"name": "Big Hit"}] if "EX" in name else [], "abilities": [{"name": "Shield"}] if name.startswith("M ") else []}
 
 
 def fake_api(route):
@@ -250,4 +251,18 @@ def test_zweitdruck_bekommt_eigenes_bild(page):
     page.wait_for_timeout(2000)
     html = page.inner_html('#svGrid')
     assert 'tcgplayer-cdn.tcgplayer.com/product/501_in_200x200.jpg' in html   # normale Karte 1: Bild von TCGplayer
+    assert page.errors == []
+
+
+def test_fehlliste_fuer_cardmarket(page):
+    open_app(page, [item("b", "xy1-1", "1", 3.0)])
+    page.click('#tabGoal')
+    page.wait_for_timeout(600)
+    page.click('#gLoad')
+    page.wait_for_timeout(3000)
+    page.click('#gCmList')
+    page.wait_for_selector('#cmTxt', timeout=8000)
+    txt = page.input_value('#cmTxt')
+    assert '1 M Venusaur EX Shield Tackle Big Hit (XY)' in txt
+    assert '1 Zoroark BREAK (Flashfire)' in txt
     assert page.errors == []
