@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.25 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.26 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.25</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.26</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -130,6 +130,8 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     <label class="toggle"><input type="checkbox" id="autoAdd"> Auto-Speichern</label>
     <label class="toggle" for="photo" role="button" tabindex="0" id="photoLbl">Foto aufnehmen</label>
     <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+    <label class="toggle" for="multiPhoto" role="button" tabindex="0" id="multiLbl">Binder-Seite (mehrere Karten)</label>
+    <input type="file" id="multiPhoto" accept="image/*" capture="environment" hidden>
   </div>
   <p class="status" id="status" aria-live="polite"></p>
   <p class="small" id="modeLine"></p>
@@ -317,7 +319,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.25</p>
+  <p class="small">xLixDex Version 3.26</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -543,6 +545,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 .setview .ctl2 select{min-height:40px}
 .setview #svSum{font-weight:700;color:var(--blue2);font-size:14px}
 .setview .cand .pr{display:block;font-weight:700;color:var(--ink);font-size:14px}
+.cand .cmb{position:absolute;top:10px;left:10px;background:#fff;border:1px solid var(--line);border-radius:999px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 1px 3px rgba(0,0,0,.15);cursor:pointer}
 .setview .cand .pr.us{color:var(--mute);font-weight:600}
 .setview .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 .setview .cand{position:relative}
@@ -1510,6 +1513,17 @@ async function aiAnalyze(src, say){
     say('KI liest die Karte' + (m === 'sonnet' && order.length > 1 ? ' (genauer) …' : ' …'));
     const r = await aiRead(src, AI_MODELS[m]);
     if (r.is_card === false) return { type: 'fail', msg: 'KI: keine Karte erkannt – nochmal fotografieren' };
+    const res = await aiResolve(r, src, say);
+    if (res && res.type === 'card') return res;
+    /* Auswahlliste reicht – Sonnet (20× teurer) nur, wenn Haiku gar nichts gefunden hat */
+    if (res && res.type === 'cands' && res.list.length) return res;
+    last = res || last;
+  }
+  return last || { type: 'fail', msg: 'KI hat die Karte nicht in der Datenbank gefunden' };
+}
+/* KI-Ergebnis (gelesene Daten einer Karte) → Karte aus der Datenbank */
+async function aiResolve(r, src, say){
+  {
     let res = await aiMatch(r, say, src);
     if (res && res.type === 'cands' && res.list.length > 1){ const v = await visualPick(res.list, src, r.name || r.name_en, say); if (v.type === 'card'){ v.variant = r.variant === 'reverse' ? 'holo' : 'normal'; res = v; } else res = v; }
     if (res && res.type === 'card'){
@@ -1521,12 +1535,71 @@ async function aiAnalyze(src, say){
       }
       return res;
     }
-    /* Auswahlliste reicht – Sonnet (20× teurer) nur, wenn Haiku gar nichts gefunden hat */
-    if (res && res.type === 'cands' && res.list.length) return res;
-    last = res || last;
+    return res;
   }
-  return last || { type: 'fail', msg: 'KI hat die Karte nicht in der Datenbank gefunden' };
 }
+/* ---------- Binder-Seite: mehrere Karten auf einem Foto ---------- */
+const AI_MULTI_PROMPT = `This photo shows SEVERAL Pokémon TCG cards (e.g. a binder page or cards laid out on a table). Identify EVERY card that is visible. For each card read what is PRINTED on it.
+Reply with ONLY a JSON object, no other text:
+{"cards":[{"name":"card name exactly as printed","name_en":"official English card name","language":"de,en,fr,it,es,pt,nl,pl,ru,ja,ko,zh-tw,zh-cn,th or id","number":"collector number before the slash as printed (NOT the Pokédex number)","total":"number after the slash","set_code":"set code printed near the number if any, e.g. SVI, PAL, SV2a","hp":"HP number","illustrator":"illustrator name","variant":"normal or reverse","box":[x0,y0,x1,y1]}]}
+box = position of the card in the photo as fractions from 0 to 1 (left, top, right, bottom). Order the cards row by row, left to right. If a field is unreadable use an empty string; never guess the number. Skip card backs and empty pockets.`;
+function jpegB64Big(src){
+  const s = Math.min(1, 1568 / Math.max(src.width, src.height)), c = document.createElement('canvas');
+  c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.88).split(',')[1];
+}
+async function aiReadMulti(src){
+  const model = AI_MODELS[ai.model === 'haiku' ? 'haiku' : 'sonnet'];
+  const txt = await claude(model, [
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpegB64Big(src) } },
+    { type: 'text', text: AI_MULTI_PROMPT }
+  ], 4000);
+  const m = txt.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('KI-Antwort unlesbar');
+  let j; try { j = JSON.parse(m[0]); } catch { throw new Error('KI-Antwort unlesbar'); }
+  return (j.cards || []).filter(c => c && (c.name || c.name_en || c.number));
+}
+/* Ausschnitt einer Karte aus dem Gesamtfoto (für Bildvergleich und Vorschaubild) */
+function cropBox(src, box){
+  if (!Array.isArray(box) || box.length !== 4) return null;
+  let [x0, y0, x1, y1] = box.map(Number);
+  if (![x0, y0, x1, y1].every(v => isFinite(v))) return null;
+  if (x1 > 1.5 || y1 > 1.5){ x0 /= src.width; x1 /= src.width; y0 /= src.height; y1 /= src.height; }
+  const px = (x1 - x0) * 0.04, py = (y1 - y0) * 0.04;
+  x0 = Math.max(0, x0 - px); y0 = Math.max(0, y0 - py); x1 = Math.min(1, x1 + px); y1 = Math.min(1, y1 + py);
+  if (x1 - x0 < 0.05 || y1 - y0 < 0.05) return null;
+  const w = (x1 - x0) * src.width, h = (y1 - y0) * src.height, sc = Math.min(1, 700 / h);
+  const c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+  c.getContext('2d').drawImage(src, x0 * src.width, y0 * src.height, w, h, 0, 0, c.width, c.height);
+  return c;
+}
+async function scanMulti(src){
+  if (!aiOn()){ status('Für mehrere Karten auf einem Foto wird die KI-Erkennung gebraucht – bitte unten einrichten.', true); return; }
+  status('KI sucht alle Karten auf dem Foto …');
+  let list;
+  try { list = await aiReadMulti(src); } catch (e) { status('Binder-Seite: ' + (e.message || e), true); return; }
+  if (!list.length){ status('Auf dem Foto wurden keine Karten erkannt – näher ran oder bessere Beleuchtung.', true); return; }
+  status(list.length + ' Karten erkannt – werden jetzt einzeln zugeordnet.');
+  list.slice().reverse().forEach(r => {
+    const crop = cropBox(src, r.box);
+    const t = crop || src;
+    queue.unshift({ id: ++qid, src: crop, thumb: thumbOf(t), state: 'wait', msg: '', pre: r });
+  });
+  renderQueue(); pump();
+}
+$('multiPhoto').onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const sc = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    await scanMulti(c);
+  } catch (err) { status('Foto konnte nicht verarbeitet werden: ' + (err.message || err), true); }
+};
+$('multiLbl').onkeydown = e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('multiPhoto').click(); } };
 $('aiSave').onclick = async () => {
   const k = $('aiKey').value.trim();
   ai.model = $('aiModel').value;
@@ -1733,7 +1806,14 @@ async function pump(){
       item.state = 'run'; item.msg = 'Wird erkannt …'; renderQueue();
       const say = m => { item.msg = m; renderQueue(); };
       let res;
-      try { res = await analyze(item.src, say); } catch (e) { res = { type: 'fail', msg: 'Fehler: ' + (e.message || e) }; }
+      try {
+        if (item.pre){
+          /* Karte von einer Binder-Seite: schon gelesen, nur noch zuordnen – sonst Ausschnitt einzeln lesen */
+          res = await aiResolve(item.pre, item.src, say);
+          if ((!res || res.type === 'fail') && item.src) res = await analyze(item.src, say);
+          if (!res) res = { type: 'fail', msg: 'Nicht in der Datenbank gefunden: ' + (item.pre.name || item.pre.name_en || '?') + (item.pre.number ? ' ' + item.pre.number + (item.pre.total ? '/' + item.pre.total : '') : '') };
+        } else res = await analyze(item.src, say);
+      } catch (e) { res = { type: 'fail', msg: 'Fehler: ' + (e.message || e) }; }
       item.src = null;
       await applyResult(item, res);
       renderQueue();
@@ -2269,6 +2349,11 @@ async function svPrices(s){
   });
   renderSet();
 }
+/* Cardmarket-Suche nach der Karte (öffnet die Website bzw. App) */
+const cmUrl = name => 'https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=' + encodeURIComponent(String(name || '').replace(/[-–]?\s*(EX|GX|V|VMAX|VSTAR|ex)$/, ' $1').trim());
+const cmBtn = name => '<span class="cmb" role="link" tabindex="0" data-cm="' + esc(cmUrl(name)) + '" aria-label="' + esc(name + ' bei Cardmarket suchen') + '">🛒</span>';
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-cm]')) cmClick(e); }, true);
+function cmClick(e){ const l = e.target.closest('[data-cm]'); if (!l) return false; e.preventDefault(); e.stopPropagation(); window.open(l.dataset.cm, '_blank', 'noopener'); return true; }
 function ownedQty(id){ return col.filter(x => x.id === id).reduce((a, x) => a + x.qty, 0); }
 function renderSet(){
   if (!sv) return;
@@ -2285,7 +2370,7 @@ function renderSet(){
     const q = ownedQty(c.id), img = safeImg(c.image);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : '') + ' – hinzufügen') + '">' +
       (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
-      (q ? '<span class="cnt">' + q + '×</span>' : '') + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
+      (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name) + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
       (c._p != null ? '<span class="pr' + (c._us ? ' us' : '') + '">' + esc(eur(c._p)) + (c._us ? ' <small>US</small>' : '') + '</span>' : '') + '</button>';
   }).join('') : '<p class="empty">' + (miss ? 'Du hast alle Karten dieses Sets – Glückwunsch!' : 'Keine Karte passt zur Suche.') + '</p>';
 }
@@ -2296,6 +2381,7 @@ $('svSort').value = store.get('pkm-svsort', 'num'); $('svSort').onchange = () =>
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setView').hidden) closeSet(); });
 let svLast = null;
 $('svGrid').addEventListener('click', async e => {
+  if (cmClick(e)) return;
   const b = e.target.closest('.cand'); if (!b || !sv || b.classList.contains('busy')) return;
   b.classList.add('busy');
   try {
@@ -3043,7 +3129,7 @@ function renderGoal(noFetch){
   $('gGrid').innerHTML = rows.length ? rows.slice(0, gLimit).map(c => {
     const q = owned(c);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
-      (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') +
+      (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name) +
       '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(gPrice(c)) + (gQ() ? ' <small>' + esc(gQ()) + (ratioKnown(gTpid(c), gQ()) ? '' : ' ≈') + '</small>' : '') + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
@@ -3068,6 +3154,7 @@ $('gCond').onchange = () => { goal.minCond = $('gCond').value; if (!goal.minCond
 $('gUnk').onchange = () => { goal.condUnk = $('gUnk').checked; goalSave(); renderGoal(); };
 $('gMore').onclick = () => { gLimit += 240; renderGoal(); };
 $('gGrid').addEventListener('click', async e => {
+  if (cmClick(e)) return;
   const b = e.target.closest('.cand'); if (!b || b.classList.contains('busy')) return;
   b.classList.add('busy');
   try {

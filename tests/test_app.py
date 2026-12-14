@@ -39,6 +39,10 @@ def fake_api(route):
         sid = u.rsplit('/', 1)[1]
         body = {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109},
                 "cards": [{"id": f"{sid}-{l}", "localId": l, "name": n, "image": ""} for l, n in SETS[sid][1]]}
+    elif re.search(r'/(en|de)/sets/(xy1|xy2)/\w+$', u):
+        sid, lid = u.rsplit('/', 2)[1], str(int(re.sub(r'\D', '', u.rsplit('/', 1)[1]) or 0))
+        n = dict(SETS[sid][1]).get(lid)
+        if n: body = card(sid, lid, n)
     elif '/cards/' in u:
         cid = u.rsplit('/', 1)[1]
         if '-' in cid:
@@ -169,4 +173,46 @@ def test_portfolio_chart_tageszacken(page):
     svg = page.inner_html('#pfChart')
     assert ' L' in svg and ' C' not in svg                 # gerade Linien statt Kurve
     assert svg.count('r="2.5"') >= 10                       # ein Punkt pro Tag
+    assert page.errors == []
+
+
+def test_cardmarket_knopf_in_checkliste(page):
+    open_app(page, [item("b", "xy1-1", "1", 3.0)])
+    page.click('#tabGoal')
+    page.wait_for_timeout(600)
+    page.click('#gLoad')
+    page.wait_for_timeout(3000)
+    btn = page.locator('#gGrid [data-cm]').first
+    url = btn.get_attribute('data-cm')
+    assert url.startswith('https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=')
+    n = len(page.context.pages)
+    with page.context.expect_page() as neu:
+        btn.click()
+    neu.value.close()
+    assert len(page.context.pages) == n                       # Klick öffnet nur Cardmarket …
+    assert page.inner_text('#gHave').startswith('1 von')       # … und fügt keine Karte hinzu
+    assert page.errors == []
+
+
+def test_binder_seite_mehrere_karten(page, tmp_path):
+    from PIL import Image
+    img = tmp_path / 'binder.jpg'
+    Image.new('RGB', (1200, 1600), (200, 200, 200)).save(img)
+    antwort = {"cards": [
+        {"name": "Glurak-EX", "name_en": "Charizard EX", "language": "de", "number": "12", "total": "106", "set_code": "", "hp": "180", "illustrator": "", "variant": "normal", "box": [0.02, 0.02, 0.32, 0.32]},
+        {"name": "Zoroark-TURBO", "name_en": "Zoroark BREAK", "language": "de", "number": "14", "total": "106", "set_code": "", "hp": "", "illustrator": "", "variant": "normal", "box": [0.35, 0.02, 0.65, 0.32]}]}
+    calls = []
+    def claude(route):
+        calls.append(1)
+        route.fulfill(status=200, headers={"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"},
+                      body=json.dumps({"content": [{"type": "text", "text": json.dumps(antwort)}], "usage": {"input_tokens": 1500, "output_tokens": 300}}))
+    page.route('https://api.anthropic.com/**', claude)
+    open_app(page, None, {"pkm-ai": {"key": "sk-ant-test", "model": "auto"}})
+    page.check('#autoAdd')
+    page.set_input_files('#multiPhoto', str(img))
+    page.wait_for_timeout(8000)
+    q = page.inner_text('#queueBox')
+    assert len(calls) == 1, q                                   # ein einziger KI-Aufruf für die ganze Seite
+    col = page.evaluate("JSON.parse(localStorage.getItem('pkm-collection-v1') || '[]').map(x => x.id)")
+    assert 'xy2-12' in col and 'xy2-14' in col, q
     assert page.errors == []
