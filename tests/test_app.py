@@ -38,7 +38,7 @@ def fake_api(route):
     elif re.search(r'/(en|de)/sets/(xy1|xy2)$', u):
         sid = u.rsplit('/', 1)[1]
         body = {"id": sid, "name": SETS[sid][0], "cardCount": {"official": 106, "total": 109},
-                "cards": [{"id": f"{sid}-{l}", "localId": l, "name": n, "image": ""} for l, n in SETS[sid][1]]}
+                "cards": [{"id": f"{sid}-{l}", "localId": l, "name": n, "image": f"https://assets.tcgdex.net/en/xy/{sid}/{l}"} for l, n in SETS[sid][1]]}
     elif re.search(r'/(en|de)/sets/(xy1|xy2)/\w+$', u):
         sid, raw = u.rsplit('/', 2)[1], u.rsplit('/', 1)[1]
         lid = str(int(re.sub(r'\D', '', raw) or 0)) + (raw[-1] if raw[-1].isalpha() else '')
@@ -231,4 +231,16 @@ def test_zweitdruck_gleiche_nummer_wird_angeboten(page, tmp_path):
     page.wait_for_timeout(6000)
     q = page.inner_text('#queueBox')
     assert 'mögliche Karten' in q, q        # normale Karte UND Zweitdruck (1a) stehen zur Auswahl
+    assert page.errors == []
+
+
+def test_zweitdruck_bekommt_eigenes_bild(page):
+    open_app(page, [item("a", "xy2-13", "13", 41.5)])
+    page.click('#tabSets')
+    page.wait_for_timeout(1500)
+    page.uncheck('#sMine')
+    page.click('.srow[data-s="xy1"]')
+    page.wait_for_timeout(2000)
+    html = page.inner_html('#svGrid')
+    assert 'tcgplayer-cdn.tcgplayer.com/product/501_in_200x200.jpg' in html   # normale Karte 1: Bild von TCGplayer
     assert page.errors == []

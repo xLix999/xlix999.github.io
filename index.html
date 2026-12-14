@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.28 (14.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.29 (14.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -49,7 +49,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.28</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.29</small></h1><span class="val" id="hdrVal">0,00 €</span></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true">Scan</button>
       <button role="tab" id="tabCol" aria-selected="false">Sammlung <span id="tabCount"></span></button>
@@ -319,7 +319,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
   <p class="small" style="margin-top:0">Preise werden einmal am Tag automatisch aktualisiert, sobald du die App öffnest.</p>
   <ul class="list" id="list"></ul>
   <p class="small">Tipp: Tippe auf eine Karte, um alle Karten ihres Sets zu sehen und fehlende schnell hinzuzufügen.</p>
-  <p class="small">xLixDex Version 3.28</p>
+  <p class="small">xLixDex Version 3.29</p>
   <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
 </main>
 
@@ -576,6 +576,11 @@ const KEY = 'pkm-collection-v1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeImg = u => (typeof u === 'string' && u.startsWith('https://assets.tcgdex.net/')) ? u : '';
+/* Bild-Korrekturen: Bei manchen Zweitdrucken (z. B. Durengard-EX 65/65a) zeigt die Datenbank für beide Karten dasselbe Bild.
+   Die normale Karte bekommt dann das Bild von TCGplayer */
+let twinImg = (() => { try { return JSON.parse(localStorage.getItem('pkm-twinimg') || '{}') || {}; } catch { return {}; } })();
+const imgKey = u => String(u || '').replace(/^https:\/\/assets\.tcgdex\.net\/[^/]+\//, '');
+const imgSrc = (u, size) => { const o = u && twinImg[imgKey(u)]; return o ? o.replace('_in_200x200', size === 'high' ? '_in_400x400' : '_in_200x200') : u + '/' + size + '.webp'; };
 const eur = n => (n == null || isNaN(n)) ? '–' : n.toLocaleString('de-DE', {style:'currency', currency:'EUR'});
 
 /* Sprachen: Code bei TCGdex, Name, Kürzel, Texterkennungs-Modelle, westlicher Katalog? */
@@ -936,6 +941,18 @@ async function asiaByDex(nameEn, l){
   }
   return [];
 }
+async function noteTwins(cards){
+  const d = await loadTcp(); if (!d || !d.en) return false;
+  const ids = new Set(cards.map(c => c.id)); let ch = false;
+  for (const c of cards){
+    if (!/^\d+$/.test(String(c.localId || ''))) continue;
+    const sid = setOf(c.id); if (!ids.has(sid + '-' + c.localId + 'a')) continue;
+    const v = d.en[sid + '|' + numKey(c.localId)], u = safeImg(c.image || c.img);
+    if (v && v[2] && u){ const k = imgKey(u), nu = 'https://tcgplayer-cdn.tcgplayer.com/product/' + v[2] + '_in_200x200.jpg'; if (twinImg[k] !== nu){ twinImg[k] = nu; ch = true; } }
+  }
+  if (ch) store.set('pkm-twinimg', twinImg);
+  return ch;
+}
 async function findByNumber(num, total, l, noAlt){
   const out = [], want = l;
   const totalN = /^\d+$/.test(total) ? parseInt(total, 10) : null;
@@ -956,7 +973,8 @@ async function findByNumber(num, total, l, noAlt){
       return null;
     }));
     res.forEach(c => c && out.push(c));
-    /* Zweitdrucke mit gleicher Nummer (z. B. Durengard-EX 65 und 65a in Phantomkräfte) mit aufnehmen – sonst gewinnt immer die normale Karte */
+    /* (siehe Bild-Korrekturen oben) */
+/* Zweitdrucke mit gleicher Nummer (z. B. Durengard-EX 65 und 65a in Phantomkräfte) mit aufnehmen – sonst gewinnt immer die normale Karte */
     if (!isAsia(l)){
       const extra = await Promise.all(out.slice().map(async c => {
         const sid = (c.set && c.set.id) || setOf(c.id), sb = await setBrief(sid).catch(() => null);
@@ -964,6 +982,7 @@ async function findByNumber(num, total, l, noAlt){
         return Promise.all(twins.map(t => api('cards/' + encodeURIComponent(t.id), l).catch(() => null)));
       }));
       extra.flat().forEach(c => { if (c && !out.some(o => o.id === c.id)){ c._lang = want; out.push(c); } });
+      if (out.some(c => /[a-z]$/i.test(c.localId))) await noteTwins(out);
     }
     /* z. B. Koreanisch: Sets sind gelistet, Karten fehlen in der Datenbank – dann die japanische Ausgabe (gleiche Nummern) nehmen */
     if (!out.length && isAsia(want) && !noAlt){
@@ -1209,7 +1228,7 @@ async function refSig(card){
   const url = safeImg(card.image); if (!url) throw Object.assign(new Error('kein Bild'), { noImg: true });
   if (refCache.has(url)) return refCache.get(url);
   const p = (async () => {
-    const im = await loadImg(url + '/low.webp');
+    const im = await loadImg(imgSrc(url, 'low'));
     const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
     c.getContext('2d').drawImage(im, 0, 0);
     const s = sigOf(c, ART.x * c.width, ART.y * c.height, ART.w * c.width, ART.h * c.height);
@@ -2080,7 +2099,7 @@ function candTile(c, i){
   const total = c.set && c.set.cardCount ? c.set.cardCount.official : c._total;
   const sub = setName + ' · ' + c.localId + (total ? '/' + total : '');
   const lg = c._lang && L[c._lang] ? '<span class="badge">' + esc(L[c._lang].s) + '</span>' : '';
-  return '<button class="cand" data-i="' + i + '">' + (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
+  return '<button class="cand" data-i="' + i + '">' + (img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(img, 'low')) + '">' : '<img alt="">') +
     '<b>' + esc(c.name) + lg + '</b><small>' + esc(sub) + '</small></button>';
 }
 function renderCands(cards, title){
@@ -2154,7 +2173,7 @@ function drawDetail(){
   if (cur.added){
     const e = col.find(x => x.uid === cur.added);
     $('results').innerHTML = '<section class="detail added">' +
-      '<div class="pic">' + (img ? '<img alt="' + esc(c.name) + '" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') + '</div>' +
+      '<div class="pic">' + (img ? '<img alt="' + esc(c.name) + '" src="' + esc(imgSrc(img, 'low')) + '">' : '<img alt="">') + '</div>' +
       '<div><p class="okmsg">✓ In der Sammlung' + (e && e.qty > 1 ? ' (jetzt ' + e.qty + '×)' : '') + '</p>' +
       '<h2>' + esc(c.name) + '<span class="badge">' + esc(L[lg] ? L[lg].s : lg) + '</span></h2>' +
       '<p class="meta">' + esc((c.set ? c.set.name : '') + ' · ' + c.localId + (total ? '/' + total : '') + (c.rarity ? ' · ' + c.rarity : '')) + '</p>' +
@@ -2165,7 +2184,7 @@ function drawDetail(){
     return;
   }
   $('results').innerHTML = '<section class="detail">' +
-    '<div class="pic">' + (img ? '<img alt="' + esc(c.name) + '" src="' + esc(img + '/high.webp') + '">' : '<img alt="">') + '</div>' +
+    '<div class="pic">' + (img ? '<img alt="' + esc(c.name) + '" src="' + esc(imgSrc(img, 'high')) + '">' : '<img alt="">') + '</div>' +
     '<div><h2>' + esc(c.name) + '<span class="badge">' + esc(L[lg] ? L[lg].s : lg) + '</span></h2>' +
     '<p class="meta">' + esc((c.set ? c.set.name : '') + ' · ' + c.localId + (total ? '/' + total : '') + (c.rarity ? ' · ' + c.rarity : '') + (c._en && c._en !== c.name ? ' · EN: ' + c._en : '')) + '</p>' +
     '<label class="lsel">Sprache der Karte <select id="dLang">' + opts + '</select></label>' +
@@ -2263,7 +2282,7 @@ function renderCol(){
   if (grid){
     $('list').innerHTML = items.length ? items.map(x => {
       const pr = itemPrice(x);
-      return '<li class="tile item2" data-u="' + esc(x.uid) + '" tabindex="0" aria-label="' + esc(x.name + ', ' + x.qty + '×, Set öffnen') + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/high.webp') + '">' : '<img alt="">') +
+      return '<li class="tile item2" data-u="' + esc(x.uid) + '" tabindex="0" aria-label="' + esc(x.name + ', ' + x.qty + '×, Set öffnen') + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(x.img, 'high')) + '">' : '<img alt="">') +
         '<span class="badge lg">' + esc(langShort(x)) + (x.grade ? ' · ' + esc(x.grade) : x.cond ? ' · ' + esc(x.cond) : '') + '</span>' + (x.qty > 1 ? '<span class="cnt">' + x.qty + '×</span>' : '') +
         '<b>' + esc(x.name) + '</b><small>' + esc(x.set + ' · ' + x.num + (x.total ? '/' + x.total : '') + (x.variant === 'holo' ? ' · Holo/Reverse' : '')) + '</small><div class="tv">' + eur(pr == null ? null : pr * x.qty) + '</div></li>';
     }).join('') : '<li class="empty">' + (col.length ? 'Keine Karte passt zur Suche.' : 'Noch keine Karten. Scanne deine erste Karte im Tab „Scannen“.') + '</li>';
@@ -2271,7 +2290,7 @@ function renderCol(){
   }
   $('list').innerHTML = items.length ? items.map(x => {
     const pr = itemPrice(x);
-    return '<li class="item" data-u="' + esc(x.uid) + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(x.img + '/low.webp') + '">' : '<img alt="">') +
+    return '<li class="item" data-u="' + esc(x.uid) + '">' + (x.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(x.img, 'low')) + '">' : '<img alt="">') +
       '<div><b>' + esc(x.name) + '<span class="badge">' + esc(langShort(x)) + '</span>' + (x.variant === 'holo' ? ' · Holo/Reverse' : '') + '</b><small>' + esc(x.set + ' · ' + x.num + (x.total ? '/' + x.total : '')) + '</small><small>' + x.qty + '× ' + eur(pr) + (itemExtra(x) ? ' · ' + esc(itemExtra(x)) : '') + '</small></div>' +
       '<div class="r"><strong>' + eur(pr == null ? null : pr * x.qty) + '</strong><div class="ops"><button data-o="-1" aria-label="Weniger">−</button><button data-o="1" aria-label="Mehr">+</button><button data-o="edit" aria-label="Zustand, Kaufpreis, Grading bearbeiten">✎</button><button data-o="del" aria-label="Entfernen">✕</button></div></div></li>';
   }).join('') : '<li class="empty">' + (col.length ? 'Keine Karte passt zur Suche.' : 'Noch keine Karten. Scanne deine erste Karte im Tab „Scannen“.') + '</li>';
@@ -2343,6 +2362,7 @@ async function openSet(setId, lang){
     $('svTitle').textContent = sv.name;
     renderSet();
     svPrices(sv);
+    noteTwins(sv.cards).then(ch => { if (ch) renderSet(); });
   } catch (e) { $('svTitle').textContent = 'Fehler beim Laden'; $('svMsg').textContent = String(e.message || e); }
 }
 /* Preis je Karte: PokéWallet-/Cardmarket-Preis aus dem Zwischenspeicher, sonst TCGplayer-Wochendatei (US, umgerechnet) */
@@ -2378,7 +2398,7 @@ function renderSet(){
   $('svGrid').innerHTML = list.length ? list.map(c => {
     const q = ownedQty(c.id), img = safeImg(c.image);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : '') + ' – hinzufügen') + '">' +
-      (img ? '<img loading="lazy" alt="" src="' + esc(img + '/low.webp') + '">' : '<img alt="">') +
+      (img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(img, 'low')) + '">' : '<img alt="">') +
       (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name) + '<b>' + esc(c.name) + '</b><small>#' + esc(c.localId) + (sv.total ? '/' + sv.total : '') + '</small>' +
       (c._p != null ? '<span class="pr' + (c._us ? ' us' : '') + '">' + esc(eur(c._p)) + (c._us ? ' <small>US</small>' : '') + '</span>' : '') + '</button>';
   }).join('') : '<p class="empty">' + (miss ? 'Du hast alle Karten dieses Sets – Glückwunsch!' : 'Keine Karte passt zur Suche.') + '</p>';
@@ -2566,7 +2586,7 @@ $('pfChart').addEventListener('pointerleave', () => { const t = $('pfTip'); if (
 window.addEventListener('resize', () => { if (!$('viewPf').hidden) renderPf(); });
 function mvRow(m){
   const x = m.x, c = sgn(m.d);
-  const im = x.sealedItem ? x.img : (x.img ? x.img + '/low.webp' : '');
+  const im = x.sealedItem ? x.img : (x.img ? imgSrc(x.img, 'low') : '');
   return '<li data-u="' + esc(x.uid) + '"' + (x.sealedItem ? ' data-sealed="1"' : '') + '>' + (im ? '<img loading="lazy" alt="" src="' + esc(im) + '"' + (x.sealedItem ? ' style="object-fit:contain;background:#fff"' : '') + '>' : '<img alt="">') +
     '<div><b>' + esc(x.name) + '</b><small>' + (x.sealedItem ? 'Sealed · ' : '') + esc(x.set) + ' · ' + esc(langShort(x)) + (x.qty > 1 ? ' · ' + x.qty + '×' : '') + ' · ' + esc(eur(m.now)) + '</small></div>' +
     '<div class="r ' + c + '">' + esc(pctS(m.pct)) + '<small>' + esc(eurS(m.d)) + '</small></div></li>';
@@ -3033,6 +3053,7 @@ async function loadGoal(auto){
     det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name)) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
     if (!list.length) throw new Error('Keine Karten gefunden – andere Typen oder Sets wählen.');
     gCards = list; if (!auto) renderGoal();
+    noteTwins(list).then(ch => { if (ch && gCards === list) renderGoal(true); });
     /* Preise: aus dem Zwischenspeicher (1 Tag), sonst von TCGdex; was dort fehlt, portionsweise über PokéWallet (Zwischenspeicher 7 Tage) */
     const now = Date.now(), need = [];
     list.forEach(g => { const pc = pcache[g.id]; if (pc && now - pc[1] < (pc[2] === 'pw' ? 7 : 1) * PDAY){ g.price = pc[0]; g.src = pc[2]; g.pid = pc[3] || null; } else need.push(g); });
@@ -3138,7 +3159,7 @@ function renderGoal(noFetch){
   $('gGrid').innerHTML = rows.length ? rows.slice(0, gLimit).map(c => {
     const q = owned(c);
     return '<button class="cand' + (q ? ' own' : '') + '" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name + ', ' + c.setName + ' ' + c.localId + (q ? ', ' + q + ' im Besitz' : ', fehlt') + ' – antippen zum Hinzufügen') + '">' +
-      (c.img ? '<img loading="lazy" alt="" src="' + esc(c.img + '/low.webp') + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name) +
+      (c.img ? '<img loading="lazy" alt="" src="' + esc(imgSrc(c.img, 'low')) + '">' : '<img alt="">') + (q ? '<span class="cnt">' + q + '×</span>' : '') + cmBtn(c.name) +
       '<b>' + esc(c.name) + '</b><small>' + esc(c.setName) + ' · ' + esc(c.localId) + '</small>' + (!q && goal.minCond && ownedQty(c.id) ? '<span class="low">hast du nur in ' + esc(lowConds(c.id).join(', ')) + '</span>' : '') + '<span class="pr">' + (c.price != null ? eur(gPrice(c)) + (gQ() ? ' <small>' + esc(gQ()) + (ratioKnown(gTpid(c), gQ()) ? '' : ' ≈') + '</small>' : '') + (c.src === 'tcp' ? ' <small>(US)</small>' : '') : c.src === 'amb' ? '<small>Preis wird geprüft</small>' : '<small>kein Preis</small>') + '</span></button>';
   }).join('') : '<p class="empty">' + (gShow === 'miss' ? 'Dir fehlt keine Karte – Ziel erreicht!' : 'Keine Karte passt.') + '</p>';
   $('gMore').hidden = rows.length <= gLimit;
