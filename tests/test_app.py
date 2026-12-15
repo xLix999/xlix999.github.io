@@ -232,6 +232,22 @@ def test_checkliste_fullart_zwilling_ausserhalb_der_liste(page):
     assert page.errors == []
 
 
+def test_kamera_aus(page):
+    # Kamera simulieren (Leinwand-Stream statt echter Kamera)
+    page.add_init_script("""navigator.mediaDevices.getUserMedia = async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 480;
+      const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0'); g.fillRect(0,0,640,480); }, 100);
+      const st = c.captureStream(10); window.__track = st.getVideoTracks()[0]; return st; };""")
+    open_app(page)
+    page.click('#btnCam'); page.wait_for_timeout(800)
+    assert page.is_visible('#btnCamOff') and not page.is_visible('#camOff')
+    page.click('#btnCamOff'); page.wait_for_timeout(200)
+    assert page.evaluate("window.__track.readyState") == 'ended'   # Kamera wirklich aus
+    assert page.is_visible('#btnCam') and not page.is_visible('#btnCamOff') and page.is_disabled('#btnScan')
+    page.click('#btnCam'); page.wait_for_timeout(800)   # lässt sich wieder einschalten
+    assert page.is_visible('#btnCamOff')
+    assert page.errors == []
+
+
 def test_checkliste_mindestqualitaet(page):
     col = [item("a", "xy2-13", "13", 41.5, cond="LP"), item("b", "xy1-1", "1", 3.0)]
     open_app(page, col)
