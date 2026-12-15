@@ -63,6 +63,15 @@ def num_key(number):
     m = re.match(r'^([A-Z]*)0*(\d+)([A-Z]?)$', n)
     return (m.group(1) + m.group(2) + m.group(3)) if m else n
 
+# Seltenheit laut TCGplayer (wie bei Cardmarket: unterscheidet z. B. Holo Rare von Rare – TCGdex tut das bei älteren Sets nicht)
+RAR = {'Common': 'C', 'Uncommon': 'U', 'Rare': 'R', 'Holo Rare': 'H', 'Ultra Rare': 'UR', 'Secret Rare': 'SR', 'Promo': 'P',
+       'Double Rare': 'DR', 'Illustration Rare': 'IR', 'Special Illustration Rare': 'SIR', 'Hyper Rare': 'HR', 'ACE SPEC Rare': 'ACE',
+       'Radiant Rare': 'RAD', 'Amazing Rare': 'AMZ', 'Shiny Holo Rare': 'SH', 'Shiny Rare': 'SH', 'Shiny Ultra Rare': 'SUR',
+       'Classic Collection': 'CC', 'Mega Hyper Rare': 'MHR', 'Mega Attack Rare': 'MAR', 'Rare BREAK': 'BRK', 'Prism Rare': 'PRS', 'Rare Ace': 'RACE'}
+def rar_code(r):
+    r = (r or '').strip()
+    return RAR.get(r, r) or None
+
 def prices_of(pr):
     by = {}
     for q in pr:
@@ -110,7 +119,7 @@ def main():
                     k = sid + '|' + num_key(ext['Number'])
                     tgt = cards_en if lang == 'en' else cards_ja
                     # gleiche Nummer mehrfach (z. B. Varianten): den höheren Normalpreis behalten
-                    if k not in tgt or (n or 0) > (tgt[k][0] or 0): tgt[k] = [n, r, x['productId']]
+                    if k not in tgt or (n or 0) > (tgt[k][0] or 0): tgt[k] = [n, r, x['productId'], rar_code(ext.get('Rarity'))]
             if has_sealed: sealed_groups.append([g['groupId'], g['name'], lang, (g.get('publishedOn') or '')[:10]])
     if len(sealed) < 1000 or len(cards_en) < 5000:
         sys.exit(f'Zu wenige Daten ({len(sealed)} Sealed, {len(cards_en)} Karten) – nichts geschrieben.')

@@ -18,7 +18,7 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
 |---|---|
 | `index.html` | **Die ganze App** in einer Datei (HTML + CSS + JS, ~250 KB). |
 | `sw.js`, `manifest.webmanifest`, `icon-*.png` | PWA (Service Worker: Seiten/JSON network-first). |
-| `daten_aktualisieren.py` | Wöchentliche Automatik: TCGplayer-Katalog (tcgcsv.com) → `sealed-katalog.json` + `tcgplayer-preise.json` (`{"en"/"ja": {"setId|nummer": [normal, reverse, tcgplayerProduktId]}}`). |
+| `daten_aktualisieren.py` | Wöchentliche Automatik: TCGplayer-Katalog (tcgcsv.com) → `sealed-katalog.json` + `tcgplayer-preise.json` (`{"en"/"ja": {"setId|nummer": [normal, reverse, tcgplayerProduktId, seltenheit]}}`, Seltenheit als Kürzel wie `GOAL_RAR`: C, U, R, H, UR, SR, BRK …). |
 | `cm_preise.py` | Läuft in derselben Wochen-Automatik danach: Cardmarket-Trendpreise aller westlichen Karten (TCGdex, ~21 000 Abrufe) → `cardmarket-preise.json` (`{"en": {"setId": {"nummer": €}}}`; Karten mit geteilter Cardmarket-Produkt-ID fehlen absichtlich). Für „bis komplett“ in der Set-Liste und als Sofortpreis in der Set-Ansicht (`loadCmFile`). |
 | `tageswert.py` | Nächtliche Automatik: liest alle Sammlungen aus Firebase, holt frische Cardmarket-Preise (TCGdex), trägt den Tageswert in `users/{uid}/settings/history` ein – nur wenn die App an dem Tag noch keinen gespeichert hat. |
 | `tests/test_app.py` | Browser-Tests (pytest + Playwright, alle Internet-Abfragen gemockt). |
@@ -70,7 +70,7 @@ Live: https://xlix999.github.io – veröffentlicht über GitHub Pages aus dem B
 
 `aiAnalyze`/`aiResolve`/`aiMatch` (Scan), `findByNumber`, `asiaFill`, `scanMulti` (Binder), `refreshPrices`/`autoRefresh`,
 `renderCol`, `editItem` (Zustand/Grading/Kaufpreis), `renderPf` (Portfolio-Chart, ein Punkt pro Tag),
-`loadGoal`/`renderGoal`/`goalAsia`/`goalCmExport`/`GOAL_RAR`+`rarIds` (Checkliste, Seltenheiten über TCGdex `/{lang}/rarities/{name}`), `openSets`/`renderSets`/`setMissing`/`openSet` (Sets),
+`loadGoal`/`renderGoal`/`goalAsia`/`goalCmExport`/`GOAL_RAR`+`rarIds` (Checkliste; Seltenheit westlich zuerst laut TCGplayer-Datei – TCGdex kennt bei alten Sets kein Holo Rare –, sonst TCGdex `/{lang}/rarities/{name}`), `openSets`/`renderSets`/`setMissing`/`openSet` (Sets),
 `loadSlCat`/`slSearch` (Sealed), `condPass`/`condFactor` (Zustandspreise), `cmExact`/`cmExactJa` (Cardmarket-Links),
 `applyTheme`/`openMenu` (Menü, Dunkelmodus, Farbthemen).
 

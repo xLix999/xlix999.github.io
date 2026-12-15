@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- xLixDex – Sammelkarten-Scanner – Version 3.51 (15.12.2026) -->
+<!-- xLixDex – Sammelkarten-Scanner – Version 3.52 (15.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -69,7 +69,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
 </style>
 <header>
   <div class="wrap">
-    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.51</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
+    <div class="row"><h1>xLixDex <small style="font-size:13px;font-weight:600;opacity:.8">v3.52</small></h1><div class="hdr-r"><span class="val" id="hdrVal">0,00 €</span><button id="menuBtn" class="menubtn" aria-label="Menü: Profil, Darstellung, Einstellungen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" id="tabScan" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><rect x="8.5" y="7.5" width="7" height="9" rx="1.3"/></svg><span>Scan</span></button>
       <button role="tab" id="tabCol" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3.5" width="11.5" height="15.5" rx="2"/><path d="M5 7v11.5a2 2 0 0 0 2 2h8.5"/></svg><span>Sammlung</span> <span id="tabCount"></span></button>
@@ -629,7 +629,7 @@ header h1{margin:0;font-size:24px;line-height:1.05;font-weight:800}
     </div>
     <h3 class="mh">Info</h3>
     <div class="ai">
-    <p class="small">xLixDex Version 3.51</p>
+    <p class="small">xLixDex Version 3.52</p>
     <p class="small">Preise: Cardmarket (EUR) über die TCGdex-API, täglich aktualisiert. Ohne Konto wird die Sammlung nur in diesem Browser gespeichert – mit Konto online und auf allen Geräten.</p>
     </div>
   </div>
@@ -3408,6 +3408,7 @@ const GOAL_RAR = [['C', 'Common', ['Common']], ['U', 'Uncommon', ['Uncommon']], 
   ['ACE', 'ACE SPEC Rare', ['ACE SPEC Rare']], ['RAD', 'Radiant Rare', ['Radiant Rare']], ['AMZ', 'Amazing Rare', ['Amazing Rare']],
   ['SH', 'Shiny Rare', ['Shiny rare', 'Shiny rare V', 'Shiny rare VMAX', 'Rare Shining']], ['SUR', 'Shiny Ultra Rare', ['Shiny Ultra Rare']],
   ['CHR', 'Character Rare (JP)', ['Character Rare', 'Character Super Rare']], ['LVX', 'Rare Holo LV.X', ['Rare Holo LV.X']], ['PRIME', 'Rare Prime', ['Rare PRIME']], ['LEG', 'Legend', ['LEGEND']],
+  ['BRK', 'Rare BREAK', []], ['PRS', 'Prism Rare', []], ['RACE', 'Rare Ace', []],
   ['FAT', 'Full Art Trainer', ['Full Art Trainer']], ['CC', 'Classic Collection', ['Classic Collection']], ['P', 'Promo', ['Promo']],
   ['X', 'Sonstige', ['Black White Rare', 'Futuristic Rare', 'Pikachu Rare', 'RGB Rare']]];
 let goal = Object.assign({ series: 'xy', types: ['EX', 'MEGA', 'BREAK'], off: [], name: '', rar: [] }, store.get('pkm-goal', {}));
@@ -3417,6 +3418,7 @@ const rarCache = {};
 async function rarIds(lg){
   if (!goal.rar.length) return null;
   const names = goal.rar.flatMap(k => (GOAL_RAR.find(x => x[0] === k) || [, , []])[2]);
+  if (!names.length) return new Set();
   const key = lg + '|' + names.join('|');
   if (!rarCache[key]) rarCache[key] = Promise.all(names.map(n => apiCached('rarities/' + encodeURIComponent(n), lg).catch(() => null))).then(rs => {
     if (rs.every(r => r == null)) return null;
@@ -3576,10 +3578,18 @@ async function loadGoal(auto){
     if (!gSer().length) throw new Error('Bitte mindestens eine Ära wählen.');
     const sets = (await Promise.all(gSer().map(id => seriesSets(id).catch(() => [])))).flat().filter(x => !goal.off.includes(x.id));
     if (!auto) $('gMsg').textContent = 'Lade ' + sets.length + ' Sets …';
-    const [det, rIds] = await Promise.all([Promise.all(sets.map(x => apiCached('sets/' + encodeURIComponent(x.id), 'en').catch(() => null))), rarIds('en')]);
-    if (goal.rar.length && !rIds) throw new Error('Seltenheiten konnten nicht geladen werden – bitte gleich nochmal versuchen.');
+    const [det, rIds, tcpD] = await Promise.all([Promise.all(sets.map(x => apiCached('sets/' + encodeURIComponent(x.id), 'en').catch(() => null))), rarIds('en'), goal.rar.length ? loadTcp() : null]);
+    /* Seltenheit: zuerst wie TCGplayer/Cardmarket (unterscheidet z. B. Holo Rare von Rare), sonst laut Kartendatenbank */
+    const tTab = (tcpD && tcpD.en) || {}, RK = new Set(GOAL_RAR.map(r => r[0]));
+    if (goal.rar.length && !rIds && !Object.keys(tTab).length) throw new Error('Seltenheiten konnten nicht geladen werden – bitte gleich nochmal versuchen.');
+    const rarOk = (sid, c) => {
+      if (!goal.rar.length) return true;
+      const t = tTab[sid + '|' + numKey(c.localId)], tr = t && t[3];
+      if (tr && RK.has(tr)) return goal.rar.includes(tr);
+      return !!(rIds && rIds.has(c.id));
+    };
     const list = [];
-    det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name) && (!rIds || rIds.has(c.id))) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
+    det.forEach((d, i) => (d && d.cards || []).forEach(c => { if (goalMatch(c.name) && rarOk(sets[i].id, c)) list.push({ id: c.id, name: c.name, localId: c.localId, setId: sets[i].id, setName: d.name, setIdx: i, img: safeImg(c.image), price: null, src: null }); }));
     if (!list.length && !(goal.asia !== false && goal.name)) throw new Error('Keine Karten gefunden – andere Typen, Seltenheiten oder Sets wählen.' + (goal.rar.length && !goal.types.includes('ALL') ? ' Tipp: Bei Seltenheiten als Kartentyp „Alle Karten“ wählen.' : ''));
     gCards = list; if (!auto) renderGoal();
     noteTwins(list).then(ch => { if (ch && gCards === list) renderGoal(true); });

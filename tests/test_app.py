@@ -20,7 +20,7 @@ CMF = {"v": "test", "en": {"xy2": {"14": 1.05, "15": 0.1, "100": 50}}}
 TCP = {"v": "test", "src": "test",
        "ja": {"SV2a|6": [1.5, None, 777001], "SV2a|201": [300, None, 777201], "SV2a|9": [10, None, 777009]},
        "en": {"xy1|1": [4, None, 501], "xy1|2": [14, None, 502], "xy1|4": [5, None, 504], "xy2|12": [30, None, 512],
-              "xy2|13": [70, None, 513], "xy2|14": [1.2, None, 514], "xy2|15": [0.2, None, 515], "xy2|100": [330, None, 600]}}
+              "xy2|13": [70, None, 513], "xy2|14": [1.2, None, 514, "H"], "xy2|15": [0.2, None, 515, "R"], "xy2|100": [330, None, 600]}}
 
 
 def card(sid, lid, name):
@@ -245,6 +245,16 @@ def test_kamera_aus(page):
     assert page.is_visible('#btnCam') and not page.is_visible('#btnCamOff') and page.is_disabled('#btnScan')
     page.click('#btnCam'); page.wait_for_timeout(800)   # lässt sich wieder einschalten
     assert page.is_visible('#btnCamOff')
+    assert page.errors == []
+
+
+def test_checkliste_holo_rare_laut_tcgplayer(page):
+    # Kartendatenbank kennt bei XY kein „Holo Rare“ (Mock: leer) – TCGplayer schon: xy2-14 ist Holo Rare, xy2-15 nur Rare
+    open_app(page, None, {"pkm-goal": {"series": ["xy"], "types": ["ALL"], "off": [], "name": "", "rar": ["H"]}})
+    page.click('#tabGoal'); page.wait_for_timeout(800)
+    page.click('#gLoad'); page.wait_for_timeout(3000)
+    ids = page.locator('#gGrid .cand').evaluate_all("els => els.map(e => e.innerText)")
+    assert len(ids) == 1 and '14' in ids[0], ids
     assert page.errors == []
 
 
